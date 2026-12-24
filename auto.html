@@ -1,0 +1,3132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Longitudinal Portrait Sequencing &amp; Autobiographical Dating Instrument</title>
+</head>
+<body>
+
+<h1>Longitudinal Portrait Sequencing &amp; Autobiographical Dating Instrument</h1>
+<p>
+  <small>
+    Client-side experimental apparatus for retrospective autobiographical dating, interactive facial region registration,
+    Bayesian temporal fusion, pairwise ordinal tie-breaking, bounded visual seriation, and local sequence rendering.
+    Methodology draws upon Conway &amp; Pleydell-Pearce (2000), Loftus &amp; Marburger (1983), Friedman (1993),
+    Janssen, Chessa, &amp; Murre (2006), Bradley &amp; Terry (1952), and Averbuch-Elor, Cohen-Or, &amp; Kopf (2016).
+  </small>
+</p>
+
+<fieldset>
+  <legend><b>Local Persistence &amp; Session State</b></legend>
+  <table border="1" cellpadding="5" cellspacing="0" width="100%">
+    <tr>
+      <td>
+        <b>Persistence Status:</b> <span id="backupStatusText">Initializing local store...</span><br>
+        <b>Image Cache Store:</b> <span id="vaultStatusText">Querying storage quota...</span><br>
+        <b>External Script Mirror (.py):</b> <span id="diskSyncText">Unlinked (IndexedDB, OPFS, and Web Storage active)</span>
+      </td>
+      <td align="right" valign="middle">
+        <button type="button" id="btnFlushNow"><b>Commit State Now</b></button>
+        <button type="button" id="btnLinkDiskPy">Bind Local .py File</button><br><br>
+        <button type="button" id="btnDownloadPy">Export .py</button>
+        <button type="button" id="btnDownloadJson">Export .json</button>
+        <button type="button" id="btnDownloadPortable">Export Archive (with cached frames)</button>
+        <button type="button" id="btnDownloadXml">Export .xml</button>
+        <button type="button" id="btnTriggerImportJson">Import .json</button>
+        <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
+      </td>
+    </tr>
+  </table>
+</fieldset>
+
+<br>
+
+<table border="1" cellpadding="6" cellspacing="0" width="100%">
+  <tr>
+    <td align="center"><button type="button" id="navStep1"><b>1. Corpus &amp; Calibration</b></button></td>
+    <td align="center"><button type="button" id="navStep2"><b>2. Dating &amp; Registration</b></button></td>
+    <td align="center"><button type="button" id="navStep3"><b>3. Pairwise Disambiguation</b></button></td>
+    <td align="center"><button type="button" id="navStep4"><b>4. Sequence Diagnostics</b></button></td>
+    <td align="center"><button type="button" id="navStep5"><b>5. Video Synthesis &amp; Script</b></button></td>
+  </tr>
+</table>
+
+<p id="recoveryBanner" hidden>
+  <b>Session Restored:</b>
+  <span id="recoverySummary"></span>
+  <button type="button" id="btnDismissBanner">Dismiss</button>
+  <button type="button" id="btnClearSession">Clear Stored Session</button>
+</p>
+
+<hr>
+
+<section id="step1">
+  <h2>1. Image Corpus Ingestion &amp; Subject Calibration</h2>
+
+  <table id="dropZone" border="2" cellpadding="18" cellspacing="0" width="100%">
+    <tr>
+      <td align="center">
+        <b>Drop image files or directory trees here</b><br><br>
+        Files: <input type="file" id="fileInputFiles" multiple accept="image/*"><br><br>
+        Directory (preserves relative paths for offline Python lookup): <input type="file" id="fileInputFolder" webkitdirectory directory multiple><br><br>
+        <button type="button" id="btnPickPersistDir">Select Directory Handle (File System Access API)</button>
+        <button type="button" id="btnRelinkPersistDir" hidden><b>Re-authorize Saved Directory Handle</b></button>
+        <button type="button" id="btnGenDemo">Generate 12 Synthetic Longitudinal Test Images</button>
+      </td>
+    </tr>
+  </table>
+
+  <br>
+
+  <fieldset>
+    <legend><b>Calibration Parameters &amp; Cache Configuration</b></legend>
+    <table border="1" cellpadding="5" cellspacing="0" width="100%">
+      <tr>
+        <td width="35%"><b>Subject Birth Year (optional):</b></td>
+        <td>
+          <input type="number" id="inpBirthYear" min="1900" max="2030" placeholder="Leave blank to estimate">
+          <small>If omitted, inferred via precision-weighted median of paired calendar year and apparent age estimates.</small>
+        </td>
+      </tr>
+      <tr>
+        <td><b>Reference Year (T<sub>ref</sub>):</b></td>
+        <td>
+          <input type="number" id="inpRefYear" min="1950" max="2100">
+          <small>Baseline calendar year used for forward-telescoping bias adjustment.</small>
+        </td>
+      </tr>
+      <tr>
+        <td><b>Local Filesystem Root Hint (for Python script):</b></td>
+        <td>
+          <input type="text" id="inpRootHint" size="55" placeholder="e.g. C:\Data\Portraits or /home/user/portraits">
+        </td>
+      </tr>
+      <tr>
+        <td><b>Storage &amp; Preprocessing Options:</b></td>
+        <td>
+          Working cache maximum dimension:
+          <select id="selVaultMaxPx">
+            <option value="1080">1080 px (compact storage footprint)</option>
+            <option value="1440" selected>1440 px (standard working copy)</option>
+            <option value="2160">2160 px (high-resolution working copy)</option>
+          </select><br>
+          <label><input type="checkbox" id="chkExifHint"> Inspect JPEG EXIF DateTimeOriginal as passive reference only (does not enter the estimator)</label><br>
+          <label><input type="checkbox" id="chkAutoDlMilestone"> Trigger automatic .py export every 25 completed items</label>
+        </td>
+      </tr>
+    </table>
+  </fieldset>
+
+  <br>
+
+  <p>
+    <b>Corpus Summary:</b> <span id="step1Stats">0 images indexed.</span>
+    &nbsp;&nbsp;
+    <button type="button" id="btnStartSlideshow"><b>Proceed to Dating &amp; Registration -&gt;</b></button>
+  </p>
+
+  <div id="step1TableWrap"></div>
+</section>
+
+<section id="step2" hidden>
+  <h2>2. Retrospective Dating &amp; Facial Region Registration</h2>
+
+  <p>
+    <b>Completion:</b> <progress id="slideProgress" value="0" max="100"></progress>
+    <span id="slideProgressText">0 / 0</span>
+    &nbsp;|&nbsp;
+    Record #: <input type="number" id="inpJumpIndex" min="1" size="5">
+    <button type="button" id="btnJumpGo">Jump</button>
+    <button type="button" id="btnJumpNextUnanswered">Next Pending</button>
+    &nbsp;|&nbsp;
+    <button type="button" id="btnFinishSlideshow"><b>Proceed to Pairwise Disambiguation -&gt;</b></button>
+  </p>
+
+  <table border="1" cellpadding="8" cellspacing="0" width="100%">
+    <tr valign="top">
+      <td width="58%">
+        <b>Crop &amp; Alignment Viewport</b>
+        <small>(Drag interior to translate, corners to scale, exterior to define region)</small><br>
+        <canvas id="cropCanvas" width="600" height="450"></canvas><br>
+        <table border="0" cellpadding="4" cellspacing="0" width="100%">
+          <tr>
+            <td>
+              Aspect ratio:
+              <select id="selCropAspect">
+                <option value="1:1">1:1</option>
+                <option value="3:4">3:4</option>
+                <option value="4:5">4:5</option>
+                <option value="16:9">16:9</option>
+                <option value="free">Unconstrained</option>
+              </select>
+              <label><input type="checkbox" id="chkCropGuide" checked> Interpupillary &amp; cranial reference overlay</label><br><br>
+              <button type="button" id="btnCropCenter">Reset Center</button>
+              <button type="button" id="btnCropCopyPrev">Copy Prior Region</button>
+              <button type="button" id="btnCropAutoFace">Detect Region</button>
+              <button type="button" id="btnCropRotate">Rotate 90° CW</button>
+              <button type="button" id="btnCropZoomIn">Contract Region</button>
+              <button type="button" id="btnCropZoomOut">Expand Region</button>
+            </td>
+            <td align="center" width="140">
+              <b>Normalized Preview</b><br>
+              <canvas id="previewCanvas" width="128" height="128"></canvas>
+            </td>
+          </tr>
+        </table>
+      </td>
+
+      <td width="42%">
+        <fieldset>
+          <legend><b>Record Metadata</b></legend>
+          <b>ID:</b> <code id="lblPhotoId">-</code> |
+          <b>Position:</b> <span id="lblPhotoPos">-</span> |
+          <b>State:</b> <b id="lblPhotoStatus">-</b><br>
+          <b>Filename:</b> <span id="lblPhotoName">-</span><br>
+          <b>Relative Path:</b> <small id="lblPhotoPath">-</small><br>
+          <b>Buffer Source:</b> <small id="lblPhotoSource">-</small><br>
+          <span id="lblExifHintWrap" hidden><b>EXIF Reference:</b> <code id="lblExifHint"></code><br></span>
+        </fieldset>
+
+        <br>
+
+        <fieldset>
+          <legend><b>Autobiographical Temporal Elicitation</b></legend>
+          <p><small>Provide approximate judgments even under high uncertainty; multi-scale cues are fused probabilistically and reconciled against biological progression.</small></p>
+
+          <table border="1" cellpadding="5" cellspacing="0" width="100%">
+            <tr>
+              <td><b>1. Lifetime Period:</b><br><small>(Macro-era prior)</small></td>
+              <td>
+                <select id="qStage">
+                  <option value="0">0 - Infancy (approx. 0–2 yr)</option>
+                  <option value="1">1 - Early childhood (approx. 3–5 yr)</option>
+                  <option value="2">2 - Middle childhood (approx. 6–11 yr)</option>
+                  <option value="3">3 - Adolescence (approx. 12–17 yr)</option>
+                  <option value="4">4 - Emerging adulthood (approx. 18–25 yr)</option>
+                  <option value="5">5 - Early/mid adulthood (approx. 26–39 yr)</option>
+                  <option value="6">6 - Middle age (approx. 40–59 yr)</option>
+                  <option value="7">7 - Older adulthood (60+ yr)</option>
+                </select>
+              </td>
+            </tr>
+            <tr>
+              <td><b>2. Estimated Calendar Year:</b><br><small>(Optional if unrecallable)</small></td>
+              <td>
+                <input type="number" id="qYear" min="1900" max="2040" size="8" placeholder="YYYY"><br>
+                <small>Subjective precision:</small><br>
+                <select id="qPrecision">
+                  <option value="exact">Exact anchor (±0.1 yr)</option>
+                  <option value="close">Narrow window (±1.0 yr)</option>
+                  <option value="rough" selected>Approximate (±2.5 yr)</option>
+                  <option value="vague">Broad estimate (±5.0 yr)</option>
+                </select>
+              </td>
+            </tr>
+            <tr>
+              <td><b>3. Month or Season:</b><br><small>(Cyclic within-year cue)</small></td>
+              <td>
+                <select id="qSeasonMonth">
+                  <option value="unknown">Unspecified</option>
+                  <optgroup label="Seasonal Quarters">
+                    <option value="season_early">Q1 (Jan–Mar)</option>
+                    <option value="season_spring">Q2 (Apr–Jun)</option>
+                    <option value="season_summer">Q3 (Jul–Sep)</option>
+                    <option value="season_late">Q4 (Oct–Dec)</option>
+                  </optgroup>
+                  <optgroup label="Calendar Months">
+                    <option value="m1">January</option>
+                    <option value="m2">February</option>
+                    <option value="m3">March</option>
+                    <option value="m4">April</option>
+                    <option value="m5">May</option>
+                    <option value="m6">June</option>
+                    <option value="m7">July</option>
+                    <option value="m8">August</option>
+                    <option value="m9">September</option>
+                    <option value="m10">October</option>
+                    <option value="m11">November</option>
+                    <option value="m12">December</option>
+                  </optgroup>
+                </select>
+              </td>
+            </tr>
+            <tr>
+              <td><b>4. Apparent Chronological Age:</b><br><small>(Biological age estimate)</small></td>
+              <td>
+                <input type="number" id="qAge" min="0" max="120" step="0.5" size="6" placeholder="Age"> yr
+                <button type="button" id="btnAgeFromStage">Use Period Midpoint</button>
+              </td>
+            </tr>
+            <tr>
+              <td><b>5. Physical Maturation Index (1–100):</b><br><small>(Ordinal biological covariate)</small></td>
+              <td>
+                <input type="range" id="qBioMaturity" min="1" max="100" value="40">
+                <b id="qBioMaturityVal">40</b>/100
+              </td>
+            </tr>
+            <tr>
+              <td><b>6. Landmark &amp; Annotation:</b></td>
+              <td>
+                <label><input type="checkbox" id="qMilestone"> Autobiographical landmark event</label><br>
+                Annotation: <input type="text" id="qNote" size="25" placeholder="Optional event note">
+              </td>
+            </tr>
+          </table>
+
+          <br>
+          <table border="0" cellpadding="4" cellspacing="0" width="100%">
+            <tr>
+              <td>
+                <button type="button" id="btnPrevPhoto">&lt;- Previous</button>
+                <button type="button" id="btnSaveNextPhoto"><b>Save &amp; Advance -&gt; (Enter)</b></button>
+              </td>
+              <td align="right">
+                <button type="button" id="btnExcludePhoto">Exclude Record</button>
+              </td>
+            </tr>
+          </table>
+        </fieldset>
+      </td>
+    </tr>
+  </table>
+</section>
+
+<section id="step3" hidden>
+  <h2>3. Active Pairwise Temporal Disambiguation</h2>
+  <p>
+    Candidate pairs are selected by maximizing posterior overlap probability among adjacent provisional ranks.
+    Ordinal judgments constrain the Bradley-Terry MAP solver directly; remaining pairs may be skipped at any point.
+  </p>
+
+  <p>
+    <b>Recorded Judgments:</b> <span id="lblPairCount">0</span>
+    &nbsp;|&nbsp;
+    <b>Candidate Overlapping Pairs:</b> <span id="lblAmbigCount">0</span>
+    &nbsp;|&nbsp;
+    <button type="button" id="btnResetPairs">Reset Pairwise Judgments</button>
+    <button type="button" id="btnProceedToSort"><b>Run Sequence Optimization -&gt;</b></button>
+  </p>
+
+  <div id="pairStageBox">
+    <table border="1" cellpadding="10" cellspacing="0" width="100%">
+      <tr align="center" valign="top">
+        <td width="45%">
+          <h3>Item A (<code id="pairAId">-</code>)</h3>
+          <canvas id="pairACanvas" width="220" height="220"></canvas><br>
+          <p id="pairAInfo">-</p>
+          <button type="button" id="btnVoteA"><b>Item A Precedes Item B (Key: 1)</b></button>
+        </td>
+        <td width="10%" valign="middle">
+          <b>vs.</b><br><br>
+          <button type="button" id="btnVoteSkip">Indeterminate / Skip (Key: 2)</button>
+        </td>
+        <td width="45%">
+          <h3>Item B (<code id="pairBId">-</code>)</h3>
+          <canvas id="pairBCanvas" width="220" height="220"></canvas><br>
+          <p id="pairBInfo">-</p>
+          <button type="button" id="btnVoteB"><b>Item B Precedes Item A (Key: 3)</b></button>
+        </td>
+      </tr>
+    </table>
+  </div>
+  <p id="pairDoneMsg" hidden><b>No remaining candidate pairs exceed the overlap threshold. Proceed to sequence optimization.</b></p>
+</section>
+
+<section id="step4" hidden>
+  <h2>4. Chronological &amp; Biological Sequence Optimization</h2>
+
+  <fieldset>
+    <legend><b>Solver Parameters &amp; Fit Diagnostics</b></legend>
+    <table border="1" cellpadding="5" cellspacing="0" width="100%">
+      <tr>
+        <td>
+          <label><input type="checkbox" id="optTelescope" checked> Apply linear forward-telescoping debiasing to non-landmark calendar estimates</label><br>
+          <label><input type="checkbox" id="optVisualSeriation" checked> Apply uncertainty-bounded 2-opt visual &amp; maturation continuity pass</label><br>
+          Credible interval bound (z):
+          <select id="optOverlapZ">
+            <option value="0.75">0.75σ (conservative)</option>
+            <option value="1.25" selected>1.25σ (balanced)</option>
+            <option value="2.00">2.00σ (permissive)</option>
+          </select>
+        </td>
+        <td align="right" valign="middle">
+          <button type="button" id="btnRecomputeSort"><b>Recompute Sequence</b></button>
+          <button type="button" id="btnGoStep5"><b>Proceed to Video Synthesis -&gt;</b></button>
+        </td>
+      </tr>
+    </table>
+    <pre id="diagOutput">Solver not yet executed.</pre>
+  </fieldset>
+
+  <br>
+
+  <fieldset>
+    <legend><b>Sequence Inspection Player</b></legend>
+    <table border="0" cellpadding="6" cellspacing="0">
+      <tr valign="top">
+        <td><canvas id="flipbookCanvas" width="256" height="256"></canvas></td>
+        <td>
+          <b>Frame:</b> <span id="flipStatus">-</span><br><br>
+          Interval (ms): <input type="number" id="flipSpeedMs" value="220" min="50" max="2000" step="20" size="6"><br><br>
+          <button type="button" id="btnFlipPlay">Play</button>
+          <button type="button" id="btnFlipStop">Stop</button>
+        </td>
+      </tr>
+    </table>
+  </fieldset>
+
+  <br>
+  <h3>Ordered Sequence (<span id="sortedCountLbl">0</span> included items)</h3>
+  <div id="sortedTableWrap"></div>
+</section>
+
+<section id="step5" hidden>
+  <h2>5. Video Synthesis &amp; Reproducible Python Export</h2>
+
+  <fieldset>
+    <legend><b>Output Parameters</b></legend>
+    <table border="1" cellpadding="5" cellspacing="0" width="100%">
+      <tr>
+        <td width="35%"><b>Frame Dimensions:</b></td>
+        <td>
+          <select id="vidResolution">
+            <option value="512x512">512 x 512</option>
+            <option value="720x720" selected>720 x 720</option>
+            <option value="1080x1080">1080 x 1080</option>
+            <option value="720x960">720 x 960 (3:4)</option>
+            <option value="1080x1350">1080 x 1350 (4:5)</option>
+            <option value="1280x720">1280 x 720 (16:9)</option>
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td><b>Frame Duration:</b></td>
+        <td>
+          <input type="number" id="vidSecPerPhoto" value="0.30" min="0.05" max="5.0" step="0.05" size="6"> s per portrait
+        </td>
+      </tr>
+      <tr>
+        <td><b>Inter-Frame Transition:</b></td>
+        <td>
+          <select id="vidTransition">
+            <option value="cut" selected>Direct cut</option>
+            <option value="fade2">Linear cross-dissolve (2 intermediate frames)</option>
+            <option value="fade4">Linear cross-dissolve (4 intermediate frames)</option>
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td><b>Photometric &amp; Annotation Options:</b></td>
+        <td>
+          <label><input type="checkbox" id="vidLumaBalance" checked> Normalize mean luminance across portraits</label><br>
+          <select id="vidOverlay">
+            <option value="none">No caption overlay</option>
+            <option value="year" selected>Overlay posterior year estimate</option>
+            <option value="year_age">Overlay posterior year and apparent age</option>
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td><b>Optional Audio Track (FFmpeg.wasm only):</b></td>
+        <td><input type="file" id="vidAudioFile" accept="audio/*"></td>
+      </tr>
+      <tr>
+        <td><b>Pre-Execution Snapshot:</b></td>
+        <td>
+          <label><input type="checkbox" id="chkPreRenderSafetyDl" checked> Export .py and .json snapshots before initializing FFmpeg.wasm</label>
+        </td>
+      </tr>
+    </table>
+  </fieldset>
+
+  <br>
+
+  <table border="1" cellpadding="6" cellspacing="0" width="100%">
+    <tr>
+      <td>
+        <b>Local Browser Encoders (no network or server required):</b><br>
+        <button type="button" id="btnRenderOfflineAvi"><b>Encode MJPEG .AVI (client-side RIFF muxer)</b></button>
+        <button type="button" id="btnRenderNative"><b>Encode via Canvas MediaRecorder (WebM/MP4)</b></button>
+      </td>
+      <td>
+        <b>WebAssembly H.264 Encoder (requires HTTP origin &amp; network CDN):</b><br>
+        <button type="button" id="btnRenderFFmpeg"><b>Encode MP4 via FFmpeg.wasm</b></button>
+        <small id="fileProtoNotice" hidden><br>(Running under <code>file://</code>; worker loading in FFmpeg.wasm may be restricted by browser origin policy.)</small>
+      </td>
+    </tr>
+  </table>
+
+  <p>
+    <b>Encoding Progress:</b> <progress id="renderProgress" value="0" max="100"></progress>
+    <span id="renderStatus">Idle.</span>
+  </p>
+
+  <div id="videoResultWrap" hidden>
+    <h3>Synthesized Sequence</h3>
+    <video id="outputVideo" controls width="480"></video><br><br>
+    <a id="downloadVideoLink" href="#" download="chronological_timelapse.avi"><b>Download Rendered Video</b></a>
+    <small id="aviPlaybackNote" hidden><br><i>Browser &lt;video&gt; elements may not decode MJPEG AVI streams inline; external media players (VLC, FFmpeg, desktop NLEs) read the downloaded container natively.</i></small>
+  </div>
+
+  <p><b>Synthesis Log:</b></p>
+  <textarea id="renderLog" rows="8" cols="100" readonly></textarea>
+
+  <hr>
+
+  <fieldset>
+    <legend><b>Reproducible Python Rendering Script (<code>timelapse_builder.py</code>)</b></legend>
+    <p>
+      Requires Pillow (<code>pip install pillow</code>) and native <code>ffmpeg</code> on PATH:<br>
+      <code>python timelapse_builder.py --root "PORTRAIT_DIRECTORY" --out output_hd.mp4</code>
+    </p>
+    <p>
+      <button type="button" id="btnPyRefresh">Refresh Script Buffer</button>
+      <button type="button" id="btnPyDl2">Download <code>timelapse_builder.py</code></button>
+      <button type="button" id="btnJsonDl2">Download <code>timelapse_project.json</code></button>
+    </p>
+    <textarea id="pythonCodeView" rows="16" cols="100" readonly></textarea>
+  </fieldset>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  const CURRENT_YEAR = new Date().getFullYear();
+
+  /*
+   * Lifetime period priors adapted from Conway & Pleydell-Pearce (2000)
+   * hierarchical autobiographical memory strata; variances grow with span width.
+   */
+  const STAGE_DEFS = [
+    { id: 0, label: "Infancy", minAge: 0, maxAge: 2, midAge: 1.0, sigmaAge: 1.0 },
+    { id: 1, label: "Early childhood", minAge: 3, maxAge: 5, midAge: 4.0, sigmaAge: 1.3 },
+    { id: 2, label: "Middle childhood", minAge: 6, maxAge: 11, midAge: 8.5, sigmaAge: 2.2 },
+    { id: 3, label: "Adolescence", minAge: 12, maxAge: 17, midAge: 14.5, sigmaAge: 2.2 },
+    { id: 4, label: "Emerging adulthood", minAge: 18, maxAge: 25, midAge: 21.5, sigmaAge: 3.0 },
+    { id: 5, label: "Early/mid adulthood", minAge: 26, maxAge: 39, midAge: 32.0, sigmaAge: 5.5 },
+    { id: 6, label: "Middle age", minAge: 40, maxAge: 59, midAge: 49.0, sigmaAge: 7.5 },
+    { id: 7, label: "Older adulthood", minAge: 60, maxAge: 95, midAge: 70.0, sigmaAge: 12.0 }
+  ];
+
+  const PRECISION_SIGMAS = { exact: 0.12, close: 1.0, rough: 2.5, vague: 5.0 };
+
+  let state = {
+    version: 3,
+    updatedAt: new Date().toISOString(),
+    activeStep: 1,
+    currentSlideIdx: 0,
+    scrollY: 0,
+    settings: {
+      birthYear: null,
+      refYear: CURRENT_YEAR,
+      rootHint: "",
+      vaultMaxPx: 1440,
+      readExifHint: false,
+      autoDlMilestone: false,
+      aspect: "1:1",
+      showGuide: true
+    },
+    photos: [],
+    pairwise: [],
+    inferredBirthYear: null,
+    sortedIds: [],
+    diagnostics: null
+  };
+
+  const fileMap = new Map();
+  let currentSlideBitmap = null;
+  let currentSlidePhotoId = null;
+
+  let isDirty = false;
+  let debounceTimer = null;
+  let saveInFlight = false;
+  let lastSavedCount = 0;
+
+  let livePyHandle = null;
+  let savedDirHandle = null;
+  let diskWriteInFlight = false;
+  let diskWriteQueued = false;
+
+  let activePair = null;
+  let flipTimer = null;
+  let flipCursor = 0;
+  let cropBoxInfo = { ox: 0, oy: 0, dw: 1, dh: 1, imgW: 1, imgH: 1 };
+  let dragState = null;
+
+  const $ = (id) => document.getElementById(id);
+  const sections = { 1: $("step1"), 2: $("step2"), 3: $("step3"), 4: $("step4"), 5: $("step5") };
+
+  /*
+   * Dual-seed 32-bit FNV-1a digest over file header (4 KiB), trailer (4 KiB),
+   * and byte length. Matches compute_fast_sig() in the Python export so renamed
+   * files can still be matched on local storage without hashing multi-megabyte payloads.
+   */
+  function fnv1a32(bytes, seed) {
+    let h = seed >>> 0;
+    for (let i = 0; i < bytes.length; i++) {
+      h ^= bytes[i];
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  async function computeFastSig(file) {
+    const chunk = 4096;
+    const size = file.size;
+    const headBuf = new Uint8Array(await file.slice(0, Math.min(chunk, size)).arrayBuffer());
+    const tailStart = Math.max(0, size - chunk);
+    const tailBuf = new Uint8Array(await file.slice(tailStart, size).arrayBuffer());
+    const sizeBytes = new TextEncoder().encode(String(size));
+    const combined = new Uint8Array(headBuf.length + tailBuf.length + sizeBytes.length);
+    combined.set(headBuf, 0);
+    combined.set(tailBuf, headBuf.length);
+    combined.set(sizeBytes, headBuf.length + tailBuf.length);
+    return fnv1a32(combined, 0x811c9dc5).toString(16).padStart(8, "0") +
+           fnv1a32(combined, 0x9e3779b9).toString(16).padStart(8, "0");
+  }
+
+  /* Minimal TIFF/EXIF IFD0/ExifIFD parser for passive DateTimeOriginal inspection. */
+  async function readExifDateSimple(file) {
+    try {
+      const buf = await file.slice(0, 131072).arrayBuffer();
+      const view = new DataView(buf);
+      if (view.byteLength < 12 || view.getUint16(0, false) !== 0xFFD8) return null;
+      let offset = 2;
+      while (offset + 4 < view.byteLength) {
+        const marker = view.getUint16(offset, false);
+        offset += 2;
+        if (marker === 0xFFE1) {
+          if (offset + 10 >= view.byteLength || view.getUint32(offset + 2, false) !== 0x45786966) return null;
+          const tiffStart = offset + 8;
+          const little = view.getUint16(tiffStart, false) === 0x4949;
+          const firstIfdOffset = view.getUint32(tiffStart + 4, little);
+          const scanIfd = (ifdPos) => {
+            if (ifdPos + 2 > view.byteLength) return null;
+            const entries = view.getUint16(ifdPos, little);
+            let exifPtr = null, dateFound = null;
+            for (let i = 0; i < entries; i++) {
+              const eOff = ifdPos + 2 + i * 12;
+              if (eOff + 12 > view.byteLength) break;
+              const tag = view.getUint16(eOff, little);
+              const count = view.getUint32(eOff + 4, little);
+              const valOff = eOff + 8;
+              if (tag === 0x8769) exifPtr = tiffStart + view.getUint32(valOff, little);
+              else if ((tag === 0x9003 || tag === 0x0132) && count >= 10 && count < 40) {
+                const strOff = count <= 4 ? valOff : tiffStart + view.getUint32(valOff, little);
+                if (strOff + count <= view.byteLength) {
+                  let s = "";
+                  for (let k = 0; k < count - 1; k++) {
+                    const ch = view.getUint8(strOff + k);
+                    if (ch === 0) break;
+                    s += String.fromCharCode(ch);
+                  }
+                  if (/^\d{4}:\d{2}:\d{2}/.test(s)) dateFound = s;
+                }
+              }
+            }
+            if (exifPtr) { const sub = scanIfd(exifPtr); if (sub) return sub; }
+            return dateFound;
+          };
+          return scanIfd(tiffStart + firstIfdOffset);
+        } else if ((marker & 0xFF00) !== 0xFF00) break;
+        else offset += view.getUint16(offset, false);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /*
+   * Persistent storage layer. Store names and keys are fixed across releases to
+   * ensure continuity across browser updates or partial session interruptions.
+   * Media payloads are stored as raw Uint8Array buffers in mediaVault rather than
+   * Blob instances to avoid cross-engine structured clone inconsistencies.
+   */
+  const DB_NAME = "ChronoFaceVaultDB_v3";
+  const STORE_META = "meta";
+  const STORE_MEDIA = "mediaVault";
+  const STORE_HANDLES = "handles";
+  let dbPromise = null;
+  let storagePersisted = false;
+
+  function getDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META);
+        if (!db.objectStoreNames.contains(STORE_MEDIA)) db.createObjectStore(STORE_MEDIA);
+        if (!db.objectStoreNames.contains(STORE_HANDLES)) db.createObjectStore(STORE_HANDLES);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  }
+
+  async function readLegacyV2Fallback() {
+    try {
+      const db = await new Promise((resolve) => {
+        const req = indexedDB.open("ChronoFaceDB_v2", 1);
+        req.onupgradeneeded = (ev) => {
+          ev.target.transaction.abort();
+          resolve(null);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      });
+      if (db && db.objectStoreNames.contains("projects")) {
+        const rec = await new Promise((resolve) => {
+          const tx = db.transaction("projects", "readonly");
+          const r = tx.objectStore("projects").get("active");
+          r.onsuccess = () => resolve(r.result || null);
+          r.onerror = () => resolve(null);
+        });
+        db.close();
+        if (rec && Array.isArray(rec.photos) && rec.photos.length > 0) return rec;
+      }
+    } catch (e) {}
+    try {
+      const raw = localStorage.getItem("chronoface_emergency_v2");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.photos) && parsed.photos.length > 0) return parsed;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  async function requestPersistentStorageSafely() {
+    try {
+      if (navigator.storage && navigator.storage.persist) {
+        storagePersisted = await navigator.storage.persist();
+      }
+    } catch (e) {}
+    updateVaultStatusUI();
+  }
+
+  async function idbPut(storeName, key, val) {
+    try {
+      const db = await getDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, "readwrite");
+        tx.objectStore(storeName).put(val, key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function idbGet(storeName, key) {
+    try {
+      const db = await getDB();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(storeName, "readonly");
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function idbClearAllStores() {
+    try {
+      const db = await getDB();
+      await new Promise((resolve) => {
+        const tx = db.transaction([STORE_META, STORE_MEDIA, STORE_HANDLES], "readwrite");
+        tx.objectStore(STORE_META).clear();
+        tx.objectStore(STORE_MEDIA).clear();
+        tx.objectStore(STORE_HANDLES).clear();
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+    } catch (e) {}
+  }
+
+  async function saveStateToOPFS(jsonStr) {
+    try {
+      if (!navigator.storage || !navigator.storage.getDirectory) return false;
+      const root = await navigator.storage.getDirectory();
+      const fh = await root.getFileHandle("chronoface_state_backup.json", { create: true });
+      if (fh.createWritable) {
+        const w = await fh.createWritable();
+        await w.write(jsonStr);
+        await w.close();
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  async function loadStateFromOPFS() {
+    try {
+      if (!navigator.storage || !navigator.storage.getDirectory) return null;
+      const root = await navigator.storage.getDirectory();
+      const fh = await root.getFileHandle("chronoface_state_backup.json");
+      const file = await fh.getFile();
+      return JSON.parse(await file.text());
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeLocalStorageEmergencySync() {
+    try {
+      const lite = JSON.parse(JSON.stringify(state));
+      if (lite.photos.length > 300) {
+        lite.photos.forEach((p) => { p.thumbDataUrl = null; });
+      }
+      localStorage.setItem("chronoface_emergency_v3", JSON.stringify(lite));
+      return true;
+    } catch (e) {
+      try {
+        const minimal = JSON.parse(JSON.stringify(state));
+        minimal.photos.forEach((p) => { p.thumbDataUrl = null; });
+        localStorage.setItem("chronoface_emergency_v3", JSON.stringify(minimal));
+        return true;
+      } catch (e2) {
+        return false;
+      }
+    }
+  }
+
+  function markDirty(immediateSync) {
+    state.updatedAt = new Date().toISOString();
+    state.scrollY = Math.round(window.scrollY || 0);
+    isDirty = true;
+
+    if (immediateSync) {
+      writeLocalStorageEmergencySync();
+    }
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      if (isDirty) performFullStateSave(false);
+    }, 150);
+  }
+
+  async function performFullStateSave(force) {
+    if ((!isDirty && !force) || saveInFlight) return;
+    saveInFlight = true;
+    isDirty = false;
+    try {
+      state.scrollY = Math.round(window.scrollY || 0);
+      const snapshot = JSON.parse(JSON.stringify(state));
+      const jsonStr = JSON.stringify(snapshot);
+
+      const okIdb = await idbPut(STORE_META, "active", snapshot);
+      const okLs = writeLocalStorageEmergencySync();
+      const okOpfs = await saveStateToOPFS(jsonStr);
+
+      if (!$("step5").hidden) {
+        $("pythonCodeView").value = generatePythonScript();
+      }
+      if (livePyHandle) {
+        await flushLiveDiskPy(generatePythonScript());
+      }
+
+      const ansCount = state.photos.filter((p) => p.status === "answered").length;
+      $("backupStatusText").textContent =
+        "Committed " + new Date().toLocaleTimeString() +
+        " | Step " + state.activeStep + " (Item " + (state.currentSlideIdx + 1) + ")" +
+        " | Completed: " + ansCount + "/" + state.photos.length +
+        " | Stores: " +
+        (okIdb ? "IDB " : "") + (okLs ? "LS " : "") + (okOpfs ? "OPFS" : "");
+    } finally {
+      saveInFlight = false;
+    }
+  }
+
+  async function updateVaultStatusUI() {
+    const total = state.photos.length;
+    const cached = state.photos.filter((p) => p.cachedInVault).length;
+    let quotaStr = "";
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const est = await navigator.storage.estimate();
+        const usedMb = ((est.usage || 0) / (1024 * 1024)).toFixed(1);
+        const quotaGb = ((est.quota || 0) / (1024 * 1024 * 1024)).toFixed(1);
+        quotaStr = ` (${usedMb} MB / ${quotaGb} GB)`;
+      }
+    } catch (e) {}
+    $("vaultStatusText").textContent =
+      `${cached} / ${total} items cached locally${quotaStr}` +
+      ` | Storage persist: ${storagePersisted ? "granted" : "best-effort"}`;
+  }
+
+  setInterval(() => {
+    if (isDirty) performFullStateSave(false);
+  }, 1000);
+
+  window.addEventListener("scroll", () => {
+    state.scrollY = Math.round(window.scrollY || 0);
+    markDirty(false);
+  }, { passive: true });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      if (!sections[2].hidden && state.photos[state.currentSlideIdx]) {
+        readFormIntoCurrentPhoto(null, true);
+      }
+      writeLocalStorageEmergencySync();
+      performFullStateSave(true);
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    if (!sections[2].hidden && state.photos[state.currentSlideIdx]) {
+      readFormIntoCurrentPhoto(null, true);
+    }
+    writeLocalStorageEmergencySync();
+    performFullStateSave(true);
+  });
+  window.addEventListener("beforeunload", () => {
+    if (!sections[2].hidden && state.photos[state.currentSlideIdx]) {
+      readFormIntoCurrentPhoto(null, true);
+    }
+    writeLocalStorageEmergencySync();
+  });
+
+  function sanitizeJsonForPythonTripleDoubleQuotes(jsonStr) {
+    return jsonStr.replace(/\\/g, "\\\\");
+  }
+
+  function buildExportPayload() {
+    return {
+      generator: "LongitudinalPortraitSequencer/3",
+      exportedAt: new Date().toISOString(),
+      activeStep: state.activeStep,
+      currentSlideIdx: state.currentSlideIdx,
+      settings: state.settings,
+      inferredBirthYear: state.inferredBirthYear,
+      diagnostics: state.diagnostics,
+      pairwise: state.pairwise,
+      sortedIds: state.sortedIds,
+      photos: state.photos.map((p) => ({
+        id: p.id,
+        idx: p.idx,
+        filename: p.filename,
+        relPath: p.relPath,
+        size: p.size,
+        lastModified: p.lastModified,
+        fastSig: p.fastSig,
+        exifDateStr: p.exifDateStr,
+        crop: p.crop,
+        rotation: p.rotation,
+        status: p.status,
+        psych: p.psych,
+        lumaMean: p.lumaMean,
+        lumaStd: p.lumaStd,
+        computed: p.computed
+      }))
+    };
+  }
+
+  function generatePythonScript() {
+    const payload = buildExportPayload();
+    const jsonRaw = JSON.stringify(payload, null, 2);
+    const safePyJson = sanitizeJsonForPythonTripleDoubleQuotes(jsonRaw);
+
+    return `#!/usr/bin/env python3
+"""
+Offline sequence reconstruction and video assembly script.
+Exported: ${payload.exportedAt}
+Records: ${payload.photos.length} | Pairwise constraints: ${payload.pairwise.length}
+
+Dependencies:
+  pip install pillow
+  ffmpeg binary available on system PATH
+
+Example:
+  python timelapse_builder.py --root "/path/to/portraits" --out sequence.mp4
+"""
+
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+DATA_JSON = """${safePyJson}"""
+DATA = json.loads(DATA_JSON)
+
+
+def fnv1a32(data: bytes, seed: int) -> int:
+    h = seed & 0xFFFFFFFF
+    for b in data:
+        h ^= b
+        h = (h * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def compute_fast_sig(path: Path) -> str:
+    size = path.stat().st_size
+    chunk = 4096
+    with path.open("rb") as f:
+        head = f.read(min(chunk, size))
+        if size > chunk:
+            f.seek(max(0, size - chunk))
+            tail = f.read(chunk)
+        else:
+            tail = head
+    combined = head + tail + str(size).encode("utf-8")
+    return f"{fnv1a32(combined, 0x811C9DC5):08x}{fnv1a32(combined, 0x9E3779B9):08x}"
+
+
+def index_root_directory(root: Path) -> Tuple[Dict[str, Path], Dict[Tuple[str, int], List[Path]], List[Tuple[Path, int]]]:
+    by_rel: Dict[str, Path] = {}
+    by_name_size: Dict[Tuple[str, int], List[Path]] = {}
+    all_files: List[Tuple[Path, int]] = []
+    for dirpath, _, filenames in os.walk(root):
+        for fn in filenames:
+            p = Path(dirpath) / fn
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            rel = str(p.relative_to(root)).replace("\\\\", "/")
+            by_rel[rel.lower()] = p
+            by_name_size.setdefault((fn.lower(), st.st_size), []).append(p)
+            all_files.append((p, st.st_size))
+    return by_rel, by_name_size, all_files
+
+
+def locate_photo(
+    rec: dict,
+    root: Path,
+    by_rel: Dict[str, Path],
+    by_name_size: Dict[Tuple[str, int], List[Path]],
+    all_files: List[Tuple[Path, int]],
+) -> Optional[Path]:
+    rel = (rec.get("relPath") or "").replace("\\\\", "/").lstrip("/")
+    if rel:
+        direct = root / rel
+        if direct.is_file():
+            return direct
+        if rel.lower() in by_rel:
+            return by_rel[rel.lower()]
+    fn, sz = (rec.get("filename") or ""), rec.get("size")
+    if (root / fn).is_file():
+        return root / fn
+    if sz is not None and (fn.lower(), sz) in by_name_size:
+        cands = by_name_size[(fn.lower(), sz)]
+        sig = rec.get("fastSig")
+        if sig and len(cands) > 1:
+            for c in cands:
+                if compute_fast_sig(c) == sig:
+                    return c
+        return cands[0]
+    sig = rec.get("fastSig")
+    if sig and sz is not None:
+        for p, fsz in all_files:
+            if fsz == sz and compute_fast_sig(p) == sig:
+                return p
+    return None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Assemble cropped chronological portrait sequence.")
+    parser.add_argument("--root", default=DATA["settings"].get("rootHint") or ".")
+    parser.add_argument("--out", default="chronological_timelapse.mp4")
+    parser.add_argument("--width", type=int, default=1080)
+    parser.add_argument("--height", type=int, default=1080)
+    parser.add_argument("--sec", type=float, default=0.30)
+    parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--fade", type=int, default=0)
+    parser.add_argument("--balance-luma", action="store_true")
+    parser.add_argument("--overlay", choices=["none", "year", "year_age"], default="none")
+    args = parser.parse_args()
+
+    from PIL import Image, ImageOps, ImageEnhance, ImageDraw
+
+    root = Path(args.root).expanduser().resolve()
+    by_rel, by_name_size, all_files = index_root_directory(root)
+    photos_by_id = {p["id"]: p for p in DATA["photos"]}
+    ids = DATA.get("sortedIds") or [p["id"] for p in DATA["photos"]]
+    ordered = [
+        photos_by_id[pid]
+        for pid in ids
+        if pid in photos_by_id and photos_by_id[pid].get("status") != "excluded"
+    ]
+    if not ordered:
+        print("No included records found.", file=sys.stderr)
+        sys.exit(1)
+
+    cmd = [
+        "ffmpeg", "-y", "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgb24",
+        "-s", f"{args.width}x{args.height}", "-r", str(args.fps), "-i", "-",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
+        "-movflags", "+faststart", args.out,
+    ]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    assert proc.stdin is not None
+    hold_frames = max(1, round(args.sec * args.fps))
+    prev_img = None
+
+    for idx, rec in enumerate(ordered):
+        fpath = locate_photo(rec, root, by_rel, by_name_size, all_files)
+        if not fpath:
+            print(f"[missing] {rec['id']} ({rec.get('filename')})", file=sys.stderr)
+            continue
+        with Image.open(fpath) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            rot = int(rec.get("rotation") or 0)
+            if rot:
+                im = im.rotate(-rot, expand=True)
+            iw, ih = im.size
+            c = rec.get("crop") or {"x": 0.15, "y": 0.1, "w": 0.7, "h": 0.7}
+            x0 = max(0, min(iw - 1, int(round(c["x"] * iw))))
+            y0 = max(0, min(ih - 1, int(round(c["y"] * ih))))
+            x1 = max(x0 + 1, min(iw, int(round((c["x"] + c["w"]) * iw))))
+            y1 = max(y0 + 1, min(ih, int(round((c["y"] + c["h"]) * ih))))
+            cropped = im.crop((x0, y0, x1, y1)).resize((args.width, args.height), Image.Resampling.LANCZOS)
+            if args.balance_luma and rec.get("lumaMean"):
+                lm = float(rec["lumaMean"])
+                if lm > 10:
+                    cropped = ImageEnhance.Brightness(cropped).enhance(max(0.65, min(1.45, 132.0 / lm)))
+            if args.overlay != "none":
+                draw = ImageDraw.Draw(cropped)
+                tv = (rec.get("computed") or {}).get("tMean")
+                txt = f"~{int(round(tv))}" if tv else rec["id"]
+                if args.overlay == "year_age" and (rec.get("psych") or {}).get("age") is not None:
+                    txt += f" (Age ~{rec['psych']['age']})"
+                draw.rectangle([10, args.height - 40, 220, args.height - 10], fill=(0, 0, 0))
+                draw.text((18, args.height - 32), txt, fill=(255, 255, 255))
+        if prev_img is not None and args.fade > 0:
+            for s in range(1, args.fade + 1):
+                proc.stdin.write(Image.blend(prev_img, cropped, s / (args.fade + 1)).tobytes())
+        raw = cropped.tobytes()
+        for _ in range(hold_frames):
+            proc.stdin.write(raw)
+        prev_img = cropped
+        print(f"Processed {idx + 1}/{len(ordered)}: {rec['id']}")
+
+    proc.stdin.close()
+    rc = proc.wait()
+    if rc != 0:
+        sys.exit(rc)
+
+
+if __name__ == "__main__":
+    main()
+`;
+  }
+
+  function generateXmlBackup() {
+    const p = buildExportPayload();
+    const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const lines = ['<?xml version="1.0" encoding="UTF-8"?>', `<portraitSequenceProject version="${p.version}" exportedAt="${esc(p.exportedAt)}">`];
+    lines.push(`  <settings birthYear="${esc(p.settings.birthYear)}" refYear="${esc(p.settings.refYear)}" rootHint="${esc(p.settings.rootHint)}" />`);
+    lines.push("  <records>");
+    for (const ph of p.photos) {
+      lines.push(`    <record id="${esc(ph.id)}" filename="${esc(ph.filename)}" relPath="${esc(ph.relPath)}" size="${ph.size}" fastSig="${esc(ph.fastSig)}" status="${esc(ph.status)}" rotation="${ph.rotation}">`);
+      lines.push(`      <crop x="${ph.crop.x}" y="${ph.crop.y}" w="${ph.crop.w}" h="${ph.crop.h}" />`);
+      lines.push(`      <psychology stage="${ph.psych.stage}" year="${esc(ph.psych.year)}" precision="${esc(ph.psych.precision)}" seasonOrMonth="${esc(ph.psych.seasonOrMonth)}" age="${esc(ph.psych.age)}" bioMaturity="${ph.psych.bioMaturity}" isMilestone="${ph.psych.isMilestone}" note="${esc(ph.psych.note)}" />`);
+      lines.push("    </record>");
+    }
+    lines.push("  </records></portraitSequenceProject>");
+    return lines.join("\n");
+  }
+
+  async function flushLiveDiskPy(pyCode) {
+    if (!livePyHandle) return;
+    if (diskWriteInFlight) { diskWriteQueued = true; return; }
+    diskWriteInFlight = true;
+    try {
+      const writable = await livePyHandle.createWritable();
+      await writable.write(pyCode);
+      await writable.close();
+      $("diskSyncText").textContent = "Bound to " + livePyHandle.name + " (updated " + new Date().toLocaleTimeString() + ")";
+    } catch (err) {
+      $("diskSyncText").textContent = "External write permission expired (" + err.message + ")";
+    } finally {
+      diskWriteInFlight = false;
+      if (diskWriteQueued) { diskWriteQueued = false; flushLiveDiskPy(generatePythonScript()); }
+    }
+  }
+
+  function downloadTextFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  }
+
+  async function exportPortableWithImages() {
+    const payload = buildExportPayload();
+    const vaultImages = {};
+    for (const p of state.photos) {
+      const media = await idbGet(STORE_MEDIA, p.id);
+      if (media && media.bytes) {
+        let bin = "";
+        const u8 = media.bytes;
+        const step = 8192;
+        for (let i = 0; i < u8.length; i += step) {
+          bin += String.fromCharCode.apply(null, u8.subarray(i, i + step));
+        }
+        vaultImages[p.id] = { mime: media.mime || "image/jpeg", b64: btoa(bin) };
+      }
+    }
+    payload.portableVaultImages = vaultImages;
+    downloadTextFile("portrait_sequence_archive.json", JSON.stringify(payload), "application/json");
+  }
+
+  function makeDefaultCrop() { return { x: 0.18, y: 0.10, w: 0.64, h: 0.64 }; }
+  function nextPhotoId() { return "IMG_" + String(state.photos.length + 1).padStart(4, "0"); }
+
+  async function cacheSinglePhotoToVault(photo, file) {
+    if (!file) return false;
+    try {
+      if (!photo.fastSig) photo.fastSig = await computeFastSig(file);
+      if (state.settings.readExifHint && photo.exifDateStr === null) {
+        photo.exifDateStr = (await readExifDateSimple(file)) || "";
+      }
+
+      if (photo.cachedInVault) return true;
+
+      const maxPx = Number(state.settings.vaultMaxPx) || 1440;
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
+      const tw = Math.max(1, Math.round(bmp.width * scale));
+      const th = Math.max(1, Math.round(bmp.height * scale));
+
+      const c = document.createElement("canvas");
+      c.width = tw;
+      c.height = th;
+      c.getContext("2d").drawImage(bmp, 0, 0, tw, th);
+
+      if (!photo.thumbDataUrl) {
+        const tc = document.createElement("canvas");
+        tc.width = 72;
+        tc.height = 72;
+        tc.getContext("2d").drawImage(bmp, 0, 0, 72, 72);
+        photo.thumbDataUrl = tc.toDataURL("image/jpeg", 0.68);
+      }
+      bmp.close();
+
+      const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.88));
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const ok = await idbPut(STORE_MEDIA, photo.id, { id: photo.id, mime: "image/jpeg", bytes });
+      if (ok) {
+        photo.cachedInVault = true;
+        markDirty(false);
+      }
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  let vaultWorkerActive = false;
+  async function runBackgroundVaultWorker() {
+    if (vaultWorkerActive) return;
+    vaultWorkerActive = true;
+    try {
+      while (true) {
+        const indices = [];
+        for (let k = 0; k < 4; k++) {
+          const idx = state.currentSlideIdx + k;
+          if (idx >= 0 && idx < state.photos.length) indices.push(idx);
+        }
+        for (let i = 0; i < state.photos.length; i++) indices.push(i);
+
+        let target = null;
+        for (const idx of indices) {
+          const p = state.photos[idx];
+          if (p && fileMap.has(p.id) && (!p.cachedInVault || !p.fastSig)) {
+            target = p;
+            break;
+          }
+        }
+        if (!target) break;
+
+        await cacheSinglePhotoToVault(target, fileMap.get(target.id));
+        updateStep1Stats();
+        updateVaultStatusUI();
+        await new Promise((r) => setTimeout(r, 8));
+      }
+    } finally {
+      vaultWorkerActive = false;
+      updateVaultStatusUI();
+      performFullStateSave(true);
+    }
+  }
+
+  async function ingestFileEntries(entriesList) {
+    const imgExts = /\.(jpe?g|png|webp|gif|bmp|avif|tiff?|jfif)$/i;
+    const valid = entriesList.filter((e) =>
+      (e.file.type && e.file.type.startsWith("image/")) || imgExts.test(e.file.name)
+    );
+    if (!valid.length) {
+      alert("No supported image files detected.");
+      return;
+    }
+
+    requestPersistentStorageSafely();
+
+    const byRel = new Map();
+    const byNameSize = new Map();
+    for (const p of state.photos) {
+      if (p.relPath) byRel.set(p.relPath, p);
+      byNameSize.set(p.filename + "::" + p.size, p);
+    }
+
+    let added = 0, relinked = 0;
+    for (const item of valid) {
+      const f = item.file;
+      const rel = item.relPath || f.webkitRelativePath || f.name;
+      const match = byRel.get(rel) || byNameSize.get(f.name + "::" + f.size);
+      if (match) {
+        fileMap.set(match.id, f);
+        relinked++;
+        continue;
+      }
+
+      const id = nextPhotoId();
+      fileMap.set(id, f);
+      const rec = {
+        id,
+        idx: state.photos.length,
+        filename: f.name,
+        relPath: rel,
+        size: f.size,
+        lastModified: f.lastModified,
+        fastSig: null,
+        exifDateStr: null,
+        cachedInVault: false,
+        crop: makeDefaultCrop(),
+        rotation: 0,
+        status: "pending",
+        psych: {
+          stage: 3,
+          year: null,
+          precision: "rough",
+          seasonOrMonth: "unknown",
+          age: null,
+          bioMaturity: 40,
+          isMilestone: false,
+          note: ""
+        },
+        descriptor: null,
+        lumaMean: 128,
+        lumaStd: 40,
+        computed: { tMean: null, tSigma: null, tDebiased: null, orderRank: null },
+        thumbDataUrl: null
+      };
+      state.photos.push(rec);
+      byRel.set(rel, rec);
+      byNameSize.set(f.name + "::" + f.size, rec);
+      added++;
+    }
+
+    markDirty(true);
+    await performFullStateSave(true);
+    renderStep1Table();
+    runBackgroundVaultWorker();
+
+    if (relinked > 0 && added === 0) {
+      alert("Linked " + relinked + " existing records to source files.");
+    }
+  }
+
+  async function traverseWebkitEntry(entry, prefix) {
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      return [{ file, relPath: prefix + entry.name }];
+    }
+    if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const all = [];
+      while (true) {
+        const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const child of batch) {
+          all.push(...(await traverseWebkitEntry(child, prefix + entry.name + "/")));
+        }
+      }
+      return all;
+    }
+    return [];
+  }
+
+  async function collectFromDirectoryHandle(dirHandle, prefix) {
+    const out = [];
+    for await (const [name, handle] of dirHandle.entries()) {
+      if (handle.kind === "file") {
+        const f = await handle.getFile();
+        out.push({ file: f, relPath: prefix + name });
+      } else if (handle.kind === "directory") {
+        out.push(...(await collectFromDirectoryHandle(handle, prefix + name + "/")));
+      }
+    }
+    return out;
+  }
+
+  function updateStep1Stats() {
+    const cached = state.photos.filter((p) => p.cachedInVault).length;
+    const ans = state.photos.filter((p) => p.status === "answered").length;
+    const exc = state.photos.filter((p) => p.status === "excluded").length;
+    $("step1Stats").textContent =
+      `${state.photos.length} indexed | ${cached} cached | ${ans} completed | ${exc} excluded`;
+  }
+
+  function renderStep1Table() {
+    updateStep1Stats();
+    const wrap = $("step1TableWrap");
+    if (!state.photos.length) {
+      wrap.innerHTML = "<p><i>No images indexed.</i></p>";
+      return;
+    }
+    const maxShow = Math.min(state.photos.length, 150);
+    let html = '<table border="1" cellpadding="4" cellspacing="0" width="100%">';
+    html += "<tr><th>ID</th><th>Filename</th><th>Relative Path</th><th>Status</th><th>Storage</th><th>Action</th></tr>";
+    for (let i = 0; i < maxShow; i++) {
+      const p = state.photos[i];
+      const srcTag = fileMap.has(p.id) ? "File + Cache" : p.cachedInVault ? "Cached" : "Pending";
+      html += `<tr>
+        <td><code>${p.id}</code></td>
+        <td>${escapeHtml(p.filename)}</td>
+        <td><small>${escapeHtml(p.relPath)}</small></td>
+        <td>${p.status}</td>
+        <td>${srcTag}</td>
+        <td><button type="button" data-open-idx="${i}">Open</button></td>
+      </tr>`;
+    }
+    html += "</table>";
+    if (state.photos.length > maxShow) {
+      html += `<p><i>Displaying first ${maxShow} of ${state.photos.length} records.</i></p>`;
+    }
+    wrap.innerHTML = html;
+    wrap.querySelectorAll("button[data-open-idx]").forEach((btn) => {
+      btn.onclick = () => {
+        state.currentSlideIdx = Number(btn.getAttribute("data-open-idx"));
+        switchStep(2);
+      };
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  async function generateDemoPhotos() {
+    const entries = [];
+    const c = document.createElement("canvas");
+    c.width = 360;
+    c.height = 420;
+    const ctx = c.getContext("2d");
+
+    for (let i = 0; i < 12; i++) {
+      const bgHue = (i * 29 + 20) % 360;
+      ctx.fillStyle = `hsl(${bgHue}, 35%, ${82 - i * 2}%)`;
+      ctx.fillRect(0, 0, 360, 420);
+      ctx.fillStyle = `hsl(${(bgHue + 120) % 360}, 45%, 35%)`;
+      ctx.beginPath();
+      ctx.arc(180, 420, 120 + i * 3, Math.PI, 0);
+      ctx.fill();
+
+      const hx = 180 + Math.sin(i * 1.9) * 26;
+      const hy = 175 + Math.cos(i * 1.3) * 24;
+      const hr = 65 + Math.min(24, i * 2);
+      ctx.fillStyle = "#f2c6a0";
+      ctx.beginPath();
+      ctx.ellipse(hx, hy, hr * 0.85, hr, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#222";
+      ctx.beginPath();
+      ctx.arc(hx - hr * 0.3, hy - hr * 0.15, 6, 0, Math.PI * 2);
+      ctx.arc(hx + hr * 0.3, hy - hr * 0.15, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = i > 8 ? "#666" : "#3b2618";
+      ctx.beginPath();
+      ctx.arc(hx, hy - hr * 0.35, hr * 0.88, Math.PI, 0);
+      ctx.fill();
+      if (i >= 6) {
+        ctx.strokeStyle = "#111";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(hx - hr * 0.5, hy - hr * 0.3, hr * 0.4, hr * 0.25);
+        ctx.strokeRect(hx + hr * 0.1, hy - hr * 0.3, hr * 0.4, hr * 0.25);
+      }
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.font = "14px monospace";
+      ctx.fillText(`Sample ${i + 1} (Age ${i * 2 + 2})`, 12, 24);
+
+      const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.9));
+      const f = new File([blob], `synthetic_${String((i * 7 + 3) % 12).padStart(2, "0")}.jpg`, { type: "image/jpeg" });
+      entries.push({ file: f, relPath: "synthetic_corpus/" + f.name });
+    }
+    for (let i = entries.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [entries[i], entries[j]] = [entries[j], entries[i]];
+    }
+    await ingestFileEntries(entries);
+    alert("Generated 12 synthetic test images.");
+  }
+
+  async function getPhotoBlob(photo) {
+    const f = fileMap.get(photo.id);
+    if (f) return { blob: f, sourceLabel: "Filesystem handle" };
+
+    const media = await idbGet(STORE_MEDIA, photo.id);
+    if (media && media.bytes) {
+      return {
+        blob: new Blob([media.bytes], { type: media.mime || "image/jpeg" }),
+        sourceLabel: "IndexedDB working cache"
+      };
+    }
+    if (photo.thumbDataUrl) {
+      const r = await fetch(photo.thumbDataUrl);
+      return { blob: await r.blob(), sourceLabel: "Thumbnail preview" };
+    }
+    return { blob: null, sourceLabel: "Missing" };
+  }
+
+  async function loadPhotoImageBitmap(photo) {
+    if (currentSlidePhotoId === photo.id && currentSlideBitmap) {
+      return { bmp: currentSlideBitmap, sourceLabel: $("lblPhotoSource").textContent };
+    }
+    const { blob, sourceLabel } = await getPhotoBlob(photo);
+    if (!blob) return { bmp: null, sourceLabel };
+
+    if (fileMap.has(photo.id) && !photo.cachedInVault) {
+      cacheSinglePhotoToVault(photo, fileMap.get(photo.id));
+    }
+
+    const rawBmp = await createImageBitmap(blob);
+    const rot = ((photo.rotation || 0) % 360 + 360) % 360;
+    if (rot === 0) {
+      currentSlidePhotoId = photo.id;
+      currentSlideBitmap = rawBmp;
+      return { bmp: rawBmp, sourceLabel };
+    }
+
+    const oc = document.createElement("canvas");
+    oc.width = (rot === 90 || rot === 270) ? rawBmp.height : rawBmp.width;
+    oc.height = (rot === 90 || rot === 270) ? rawBmp.width : rawBmp.height;
+    const octx = oc.getContext("2d");
+    octx.translate(oc.width / 2, oc.height / 2);
+    octx.rotate((rot * Math.PI) / 180);
+    octx.drawImage(rawBmp, -rawBmp.width / 2, -rawBmp.height / 2);
+    rawBmp.close();
+    const rotBmp = await createImageBitmap(oc);
+    currentSlidePhotoId = photo.id;
+    currentSlideBitmap = rotBmp;
+    return { bmp: rotBmp, sourceLabel };
+  }
+
+  function getTargetPixelAspect() {
+    const v = state.settings.aspect;
+    if (v === "1:1") return 1.0;
+    if (v === "3:4") return 3 / 4;
+    if (v === "4:5") return 4 / 5;
+    if (v === "16:9") return 16 / 9;
+    return null;
+  }
+
+  function enforceCropAspectAndBounds(crop, imgW, imgH, anchorCenter) {
+    const targetPixAspect = getTargetPixelAspect();
+    let x = Math.max(0, Math.min(0.95, crop.x));
+    let y = Math.max(0, Math.min(0.95, crop.y));
+    let w = Math.max(0.05, Math.min(1.0, crop.w));
+    let h = Math.max(0.05, Math.min(1.0, crop.h));
+
+    if (targetPixAspect !== null && imgW > 0 && imgH > 0) {
+      const cx = x + w / 2, cy = y + h / 2;
+      let hNew = (w * imgW) / (imgH * targetPixAspect);
+      if (hNew > 1.0) { hNew = 1.0; w = (hNew * imgH * targetPixAspect) / imgW; }
+      if (w > 1.0) { w = 1.0; hNew = (w * imgW) / (imgH * targetPixAspect); }
+      h = hNew;
+      if (anchorCenter) { x = cx - w / 2; y = cy - h / 2; }
+    }
+    if (x + w > 1.0) x = 1.0 - w;
+    if (y + h > 1.0) y = 1.0 - h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    return { x, y, w, h };
+  }
+
+  async function drawCropScreen() {
+    const photo = state.photos[state.currentSlideIdx];
+    if (!photo) return;
+    const canvas = $("cropCanvas");
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#222";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const { bmp, sourceLabel } = await loadPhotoImageBitmap(photo);
+    $("lblPhotoSource").textContent = sourceLabel;
+    if (!bmp) {
+      ctx.fillStyle = "#fff";
+      ctx.font = "15px monospace";
+      ctx.fillText("Image data unavailable in local cache; re-select source directory.", 20, 220);
+      drawPreviewCanvas(null, photo);
+      return;
+    }
+
+    const scale = Math.min((canvas.width - 20) / bmp.width, (canvas.height - 20) / bmp.height);
+    const dw = bmp.width * scale, dh = bmp.height * scale;
+    const ox = (canvas.width - dw) / 2, oy = (canvas.height - dh) / 2;
+    cropBoxInfo = { ox, oy, dw, dh, imgW: bmp.width, imgH: bmp.height };
+
+    photo.crop = enforceCropAspectAndBounds(photo.crop, bmp.width, bmp.height, false);
+    ctx.drawImage(bmp, ox, oy, dw, dh);
+
+    const cx = ox + photo.crop.x * dw, cy = oy + photo.crop.y * dh;
+    const cw = photo.crop.w * dw, ch = photo.crop.h * dh;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.fillRect(ox, oy, dw, cy - oy);
+    ctx.fillRect(ox, cy + ch, dw, (oy + dh) - (cy + ch));
+    ctx.fillRect(ox, cy, cx - ox, ch);
+    ctx.fillRect(cx + cw, cy, (ox + dw) - (cx + cw), ch);
+
+    ctx.strokeStyle = "#00ff88";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx, cy, cw, ch);
+
+    if (state.settings.showGuide) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 0, 0.75)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + ch * 0.38);
+      ctx.lineTo(cx + cw, cy + ch * 0.38);
+      ctx.moveTo(cx + cw * 0.5, cy);
+      ctx.lineTo(cx + cw * 0.5, cy + ch);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx + cw * 0.5, cy + ch * 0.45, cw * 0.28, ch * 0.36, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = "#00ff88";
+    const hs = 9;
+    for (const [hx, hy] of [[cx, cy], [cx + cw, cy], [cx, cy + ch], [cx + cw, cy + ch]]) {
+      ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+    }
+    drawPreviewCanvas(bmp, photo);
+  }
+
+  function drawPreviewCanvas(bmp, photo) {
+    const pCanvas = $("previewCanvas");
+    const pCtx = pCanvas.getContext("2d");
+    pCtx.fillStyle = "#ddd";
+    pCtx.fillRect(0, 0, pCanvas.width, pCanvas.height);
+    if (!bmp) return;
+    const c = photo.crop;
+    const sx = c.x * bmp.width, sy = c.y * bmp.height;
+    const sw = Math.max(1, c.w * bmp.width), sh = Math.max(1, c.h * bmp.height);
+    const scale = Math.min(pCanvas.width / sw, pCanvas.height / sh);
+    const dw = sw * scale, dh = sh * scale;
+    pCtx.drawImage(bmp, sx, sy, sw, sh, (pCanvas.width - dw) / 2, (pCanvas.height - dh) / 2, dw, dh);
+  }
+
+  /*
+   * Low-dimensional photometric & structural descriptor (73 features):
+   * - 8x8 block-averaged z-normalized luminance (64 dims)
+   * - 2x2 spatial opponent chrominance (R-G, (R+G)/2 - B) (8 dims)
+   * - Central region normalized gradient magnitude (1 dim)
+   */
+  function extractFaceDescriptorAndThumb(bmp, photo) {
+    if (!bmp) return;
+    const c = photo.crop;
+    const sx = Math.max(0, c.x * bmp.width), sy = Math.max(0, c.y * bmp.height);
+    const sw = Math.max(1, c.w * bmp.width), sh = Math.max(1, c.h * bmp.height);
+
+    const fc = document.createElement("canvas");
+    fc.width = 16; fc.height = 16;
+    const fctx = fc.getContext("2d");
+    fctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, 16, 16);
+    const imgData = fctx.getImageData(0, 0, 16, 16).data;
+
+    const lumas = new Float32Array(256);
+    let sumL = 0;
+    for (let i = 0; i < 256; i++) {
+      const l = 0.299 * imgData[i * 4] + 0.587 * imgData[i * 4 + 1] + 0.114 * imgData[i * 4 + 2];
+      lumas[i] = l; sumL += l;
+    }
+    const meanL = sumL / 256;
+    let varL = 0;
+    for (let i = 0; i < 256; i++) { const d = lumas[i] - meanL; varL += d * d; }
+    const stdL = Math.max(8, Math.sqrt(varL / 256));
+
+    const vec = [];
+    for (let by = 0; by < 8; by++) {
+      for (let bx = 0; bx < 8; bx++) {
+        let acc = 0;
+        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+          acc += (lumas[(by * 2 + dy) * 16 + (bx * 2 + dx)] - meanL) / stdL;
+        }
+        vec.push(Math.round((acc / 4) * 1000) / 1000);
+      }
+    }
+    for (let qy = 0; qy < 2; qy++) {
+      for (let qx = 0; qx < 2; qx++) {
+        let rg = 0, byVal = 0;
+        for (let y = qy * 8; y < qy * 8 + 8; y++) for (let x = qx * 8; x < qx * 8 + 8; x++) {
+          const p = (y * 16 + x) * 4;
+          rg += (imgData[p] - imgData[p + 1]) / 255;
+          byVal += ((imgData[p] + imgData[p + 1]) / 2 - imgData[p + 2]) / 255;
+        }
+        vec.push(Math.round((rg / 64) * 1000) / 1000);
+        vec.push(Math.round((byVal / 64) * 1000) / 1000);
+      }
+    }
+    let gradSum = 0;
+    for (let y = 4; y < 12; y++) for (let x = 4; x < 12; x++) {
+      const idx = y * 16 + x;
+      const gx = lumas[idx + 1] - lumas[idx - 1], gy = lumas[idx + 16] - lumas[idx - 16];
+      gradSum += Math.sqrt(gx * gx + gy * gy) / stdL;
+    }
+    vec.push(Math.round((gradSum / 64) * 1000) / 1000);
+
+    photo.lumaMean = Math.round(meanL * 10) / 10;
+    photo.lumaStd = Math.round(stdL * 10) / 10;
+    photo.descriptor = vec;
+
+    const tc = document.createElement("canvas");
+    tc.width = 72; tc.height = 72;
+    tc.getContext("2d").drawImage(bmp, sx, sy, sw, sh, 0, 0, 72, 72);
+    photo.thumbDataUrl = tc.toDataURL("image/jpeg", 0.70);
+  }
+
+  function canvasEventToNorm(ev) {
+    const canvas = $("cropCanvas");
+    const rect = canvas.getBoundingClientRect();
+    const px = ((ev.clientX - rect.left) * canvas.width) / rect.width;
+    const py = ((ev.clientY - rect.top) * canvas.height) / rect.height;
+    return {
+      px, py,
+      nx: (px - cropBoxInfo.ox) / Math.max(1, cropBoxInfo.dw),
+      ny: (py - cropBoxInfo.oy) / Math.max(1, cropBoxInfo.dh)
+    };
+  }
+
+  function setupCropPointerEvents() {
+    const canvas = $("cropCanvas");
+    canvas.addEventListener("pointerdown", (ev) => {
+      const photo = state.photos[state.currentSlideIdx];
+      if (!photo) return;
+      canvas.setPointerCapture(ev.pointerId);
+      const { px, py, nx, ny } = canvasEventToNorm(ev);
+      const c = photo.crop;
+      const cx = cropBoxInfo.ox + c.x * cropBoxInfo.dw, cy = cropBoxInfo.oy + c.y * cropBoxInfo.dh;
+      const cw = c.w * cropBoxInfo.dw, ch = c.h * cropBoxInfo.dh;
+      const tol = 14;
+      const near = (ax, ay) => Math.abs(px - ax) <= tol && Math.abs(py - ay) <= tol;
+      let mode = "new";
+      if (near(cx, cy)) mode = "tl";
+      else if (near(cx + cw, cy)) mode = "tr";
+      else if (near(cx, cy + ch)) mode = "bl";
+      else if (near(cx + cw, cy + ch)) mode = "br";
+      else if (nx >= c.x && nx <= c.x + c.w && ny >= c.y && ny <= c.y + c.h) mode = "move";
+
+      dragState = { mode, startNx: Math.max(0, Math.min(1, nx)), startNy: Math.max(0, Math.min(1, ny)), origCrop: { ...c } };
+    });
+
+    canvas.addEventListener("pointermove", (ev) => {
+      if (!dragState) return;
+      const photo = state.photos[state.currentSlideIdx];
+      if (!photo) return;
+      const { nx, ny } = canvasEventToNorm(ev);
+      const curX = Math.max(0, Math.min(1, nx)), curY = Math.max(0, Math.min(1, ny));
+      const o = dragState.origCrop;
+      let next = { ...o };
+      if (dragState.mode === "move") {
+        next.x = Math.max(0, Math.min(1 - o.w, o.x + curX - dragState.startNx));
+        next.y = Math.max(0, Math.min(1 - o.h, o.y + curY - dragState.startNy));
+      } else if (dragState.mode === "new") {
+        next.x = Math.min(dragState.startNx, curX);
+        next.y = Math.min(dragState.startNy, curY);
+        next.w = Math.max(0.05, Math.abs(curX - dragState.startNx));
+        next.h = Math.max(0.05, Math.abs(curY - dragState.startNy));
+      } else {
+        let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
+        if (dragState.mode === "tl") { x0 = Math.min(x1 - 0.05, curX); y0 = Math.min(y1 - 0.05, curY); }
+        if (dragState.mode === "tr") { x1 = Math.max(x0 + 0.05, curX); y0 = Math.min(y1 - 0.05, curY); }
+        if (dragState.mode === "bl") { x0 = Math.min(x1 - 0.05, curX); y1 = Math.max(y0 + 0.05, curY); }
+        if (dragState.mode === "br") { x1 = Math.max(x0 + 0.05, curX); y1 = Math.max(y0 + 0.05, curY); }
+        next = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      }
+      photo.crop = enforceCropAspectAndBounds(next, cropBoxInfo.imgW, cropBoxInfo.imgH, false);
+      drawCropScreen();
+      markDirty(false);
+    });
+
+    const endDrag = () => {
+      if (dragState) {
+        dragState = null;
+        const p = state.photos[state.currentSlideIdx];
+        if (p && currentSlidePhotoId === p.id && currentSlideBitmap) {
+          extractFaceDescriptorAndThumb(currentSlideBitmap, p);
+        }
+        markDirty(true);
+      }
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+  }
+
+  function updateSlideProgressUI() {
+    const total = state.photos.length;
+    const completed = state.photos.filter((p) => p.status !== "pending").length;
+    $("slideProgress").max = Math.max(1, total);
+    $("slideProgress").value = completed;
+    $("slideProgressText").textContent = `${completed} / ${total} completed (${state.photos.filter((p) => p.status === "excluded").length} excluded)`;
+  }
+
+  async function renderSlideshowItem() {
+    if (!state.photos.length) return;
+    state.currentSlideIdx = Math.max(0, Math.min(state.photos.length - 1, state.currentSlideIdx));
+    const p = state.photos[state.currentSlideIdx];
+
+    $("lblPhotoId").textContent = p.id;
+    $("lblPhotoPos").textContent = `${state.currentSlideIdx + 1} of ${state.photos.length}`;
+    $("lblPhotoStatus").textContent = p.status.toUpperCase();
+    $("lblPhotoName").textContent = p.filename;
+    $("lblPhotoPath").textContent = p.relPath;
+    $("inpJumpIndex").value = state.currentSlideIdx + 1;
+
+    if (state.settings.readExifHint && p.exifDateStr) {
+      $("lblExifHintWrap").hidden = false;
+      $("lblExifHint").textContent = p.exifDateStr;
+    } else {
+      $("lblExifHintWrap").hidden = true;
+    }
+
+    $("qStage").value = String(p.psych.stage != null ? p.psych.stage : 3);
+    $("qYear").value = p.psych.year != null ? p.psych.year : "";
+    $("qPrecision").value = p.psych.precision || "rough";
+    $("qSeasonMonth").value = p.psych.seasonOrMonth || "unknown";
+    $("qAge").value = p.psych.age != null ? p.psych.age : "";
+    const bioVal = p.psych.bioMaturity != null ? p.psych.bioMaturity : 40;
+    $("qBioMaturity").value = bioVal;
+    $("qBioMaturityVal").textContent = bioVal;
+    $("qMilestone").checked = !!p.psych.isMilestone;
+    $("qNote").value = p.psych.note || "";
+
+    $("selCropAspect").value = state.settings.aspect;
+    $("chkCropGuide").checked = state.settings.showGuide;
+
+    updateSlideProgressUI();
+    await drawCropScreen();
+  }
+
+  function readFormIntoCurrentPhoto(targetStatus, syncImmediate) {
+    const p = state.photos[state.currentSlideIdx];
+    if (!p) return;
+
+    const yrRaw = $("qYear").value.trim();
+    const ageRaw = $("qAge").value.trim();
+    p.psych.stage = Number($("qStage").value);
+    p.psych.year = yrRaw === "" ? null : Number(yrRaw);
+    p.psych.precision = $("qPrecision").value;
+    p.psych.seasonOrMonth = $("qSeasonMonth").value;
+    p.psych.age = ageRaw === "" ? null : Number(ageRaw);
+    p.psych.bioMaturity = Number($("qBioMaturity").value);
+    p.psych.isMilestone = $("qMilestone").checked;
+    p.psych.note = $("qNote").value.trim();
+    if (targetStatus) p.status = targetStatus;
+
+    if (currentSlidePhotoId === p.id && currentSlideBitmap) {
+      extractFaceDescriptorAndThumb(currentSlideBitmap, p);
+    }
+    markDirty(!!syncImmediate);
+
+    if (state.settings.autoDlMilestone && targetStatus === "answered") {
+      const ans = state.photos.filter((x) => x.status === "answered").length;
+      if (ans > lastSavedCount && ans % 25 === 0) {
+        lastSavedCount = ans;
+        downloadTextFile("timelapse_builder_milestone_" + ans + ".py", generatePythonScript(), "text/x-python");
+      }
+    }
+  }
+
+  function suggestBioFromStageAndAge(stageIdx, ageVal) {
+    const a = ageVal != null ? ageVal : STAGE_DEFS[stageIdx].midAge;
+    return Math.max(1, Math.min(100, Math.round(1 + (a / 75) * 99)));
+  }
+
+  function normalCdf(z) {
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const d = 0.3989422804014327 * Math.exp((-z * z) / 2);
+    const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z > 0 ? 1 - p : p;
+  }
+
+  function seasonFractionAndSigma(sm) {
+    if (!sm || sm === "unknown") return { frac: 0.5, extraSigma: 0.35 };
+    if (sm === "season_early") return { frac: 0.125, extraSigma: 0.16 };
+    if (sm === "season_spring") return { frac: 0.375, extraSigma: 0.16 };
+    if (sm === "season_summer") return { frac: 0.625, extraSigma: 0.16 };
+    if (sm === "season_late") return { frac: 0.875, extraSigma: 0.16 };
+    if (sm.startsWith("m")) return { frac: (Number(sm.slice(1)) - 0.5) / 12, extraSigma: 0.045 };
+    return { frac: 0.5, extraSigma: 0.35 };
+  }
+
+  function descriptorDistance(a, b) {
+    if (!a || !b || a.length !== b.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; sum += d * d; }
+    return Math.sqrt(sum / a.length);
+  }
+
+  /*
+   * Chronological & biological joint estimator:
+   * 1) Precision-weighted median estimator for birth year B_hat across paired year/age reports.
+   * 2) Linear forward-telescoping debiasing (slope 0.045 * uncertaintyWeight past 3 yr lag)
+   *    combined with Huber-reweighted Gaussian fusion across calendar, apparent age,
+   *    and lifetime-period cues. Apparent age variance scales piecewise linearly
+   *    (0.75 + 0.03*a for age <= 18; 1.3 + 0.06*(a - 18) thereafter).
+   * 3) Damped gradient ascent maximizing log-posterior under logistic Bradley-Terry
+   *    pairwise constraints (scale beta = 0.35 yr).
+   * 4) Constrained local 2-opt swap pass bounded by z-credible intervals to reduce
+   *    photometric/maturation discontinuities without violating hard constraints.
+   */
+  function runChronologicalBiologicalSorter() {
+    const active = state.photos.filter((p) => p.status !== "excluded");
+    if (!active.length) {
+      $("diagOutput").textContent = "No included records to sequence.";
+      state.sortedIds = [];
+      return [];
+    }
+
+    const useTelescope = $("optTelescope").checked;
+    const useVisual = $("optVisualSeriation").checked;
+    const overlapZ = Number($("optOverlapZ").value) || 1.25;
+    const refYear = Number(state.settings.refYear) || CURRENT_YEAR;
+
+    let birthYear = state.settings.birthYear != null && !isNaN(state.settings.birthYear) ? Number(state.settings.birthYear) : null;
+    let birthSource = "User parameter";
+
+    if (birthYear === null) {
+      const samples = [];
+      for (const p of active) {
+        const ps = p.psych;
+        if (ps.year != null && ps.age != null) {
+          const sy = PRECISION_SIGMAS[ps.precision] || 2.5;
+          const sa = 1.0 + 0.04 * ps.age;
+          samples.push({ val: ps.year - ps.age, w: 1 / (sy * sy + sa * sa) });
+        }
+      }
+      if (samples.length > 0) {
+        samples.sort((a, b) => a.val - b.val);
+        const halfW = samples.reduce((s, x) => s + x.w, 0) / 2;
+        let acc = 0;
+        for (const s of samples) {
+          acc += s.w;
+          if (acc >= halfW) { birthYear = Math.round(s.val * 100) / 100; break; }
+        }
+        birthSource = `Weighted median (n=${samples.length} paired reports)`;
+      } else {
+        birthSource = "Unobserved (relative ordering only)";
+      }
+    }
+    state.inferredBirthYear = birthYear;
+
+    const teleScale = { exact: 0, close: 0.3, rough: 0.7, vague: 1.0 };
+    let teleAdjustedCount = 0;
+
+    for (const p of active) {
+      const ps = p.psych;
+      const st = STAGE_DEFS[ps.stage != null ? ps.stage : 3];
+      const obs = [];
+
+      if (ps.year != null) {
+        let yBase = Number(ps.year);
+        if (useTelescope && !ps.isMilestone && ps.precision !== "exact") {
+          const elapsed = Math.max(0, refYear - yBase);
+          if (elapsed > 3) {
+            yBase -= 0.045 * (teleScale[ps.precision] || 0.7) * (elapsed - 3);
+            teleAdjustedCount++;
+          }
+        }
+        const sm = seasonFractionAndSigma(ps.seasonOrMonth);
+        let sigY = Math.sqrt(Math.pow(PRECISION_SIGMAS[ps.precision] || 2.5, 2) + sm.extraSigma * sm.extraSigma);
+        if (ps.isMilestone && ps.precision === "exact") sigY = Math.min(sigY, 0.12);
+        obs.push({ mu: yBase + sm.frac, sig: sigY });
+      }
+
+      if (ps.age != null && birthYear !== null) {
+        const ageVal = Number(ps.age);
+        const sigA = ageVal <= 18 ? 0.75 + 0.03 * ageVal : 1.3 + 0.06 * (ageVal - 18);
+        obs.push({ mu: birthYear + ageVal, sig: sigA });
+      }
+
+      if (birthYear !== null) {
+        obs.push({ mu: birthYear + st.midAge, sig: st.sigmaAge * 1.45 });
+      }
+
+      if (!obs.length) {
+        p.computed.tMean = 1900 + st.midAge * 0.7 + (ps.bioMaturity != null ? ps.bioMaturity : 40) * 0.3;
+        p.computed.tSigma = st.sigmaAge * 2.0;
+      } else {
+        let weights = obs.map((o) => 1 / (o.sig * o.sig));
+        let mu = 0;
+        for (let iter = 0; iter < 3; iter++) {
+          let wSum = 0, wmSum = 0;
+          for (let k = 0; k < obs.length; k++) { wSum += weights[k]; wmSum += weights[k] * obs[k].mu; }
+          mu = wmSum / wSum;
+          if (iter < 2 && obs.length >= 2) {
+            weights = obs.map((o) => {
+              const z = Math.abs(o.mu - mu) / o.sig;
+              return (z > 1.8 ? 1.8 / z : 1.0) / (o.sig * o.sig);
+            });
+          }
+        }
+        const totalPrec = weights.reduce((a, b) => a + b, 0);
+        p.computed.tMean = mu;
+        p.computed.tSigma = 1 / Math.sqrt(Math.max(0.01, totalPrec));
+      }
+    }
+
+    const idToIdx = new Map();
+    active.forEach((p, idx) => idToIdx.set(p.id, idx));
+    const mu0 = active.map((p) => p.computed.tMean);
+    const sig0 = active.map((p) => Math.max(0.08, p.computed.tSigma));
+    const t = mu0.slice();
+
+    const validPairs = [];
+    for (const pw of state.pairwise) {
+      const eIdx = idToIdx.get(pw.earlierId);
+      const otherId = pw.aId === pw.earlierId ? pw.bId : pw.aId;
+      const lIdx = idToIdx.get(otherId);
+      if (eIdx != null && lIdx != null && eIdx !== lIdx) validPairs.push([eIdx, lIdx]);
+    }
+
+    if (validPairs.length > 0) {
+      const beta = 0.35, lr = 0.04, grad = new Float64Array(active.length);
+      for (let it = 0; it < 160; it++) {
+        for (let i = 0; i < active.length; i++) grad[i] = -(t[i] - mu0[i]) / (sig0[i] * sig0[i]);
+        for (const [eIdx, lIdx] of validPairs) {
+          const z = Math.max(-20, Math.min(20, (t[lIdx] - t[eIdx]) / beta));
+          const g = (1 - 1 / (1 + Math.exp(-z))) / beta;
+          grad[eIdx] -= g; grad[lIdx] += g;
+        }
+        for (let i = 0; i < active.length; i++) t[i] += lr * grad[i];
+      }
+      for (let i = 0; i < active.length; i++) active[i].computed.tMean = t[i];
+    }
+
+    active.sort((a, b) => {
+      const dt = a.computed.tMean - b.computed.tMean;
+      return Math.abs(dt) > 1e-4 ? dt : (a.psych.bioMaturity || 40) - (b.psych.bioMaturity || 40);
+    });
+
+    const slotTargetTime = active.map((p) => p.computed.tMean);
+    const mustPrecede = new Set();
+    for (const pw of state.pairwise) {
+      const laterId = pw.aId === pw.earlierId ? pw.bId : pw.aId;
+      mustPrecede.add(pw.earlierId + "->" + laterId);
+    }
+
+    let swapsAccepted = 0;
+    const edgeCost = (L, R) =>
+      descriptorDistance(L.descriptor, R.descriptor) +
+      (Math.max(0, (L.psych.bioMaturity || 40) - (R.psych.bioMaturity || 40)) / 25) * 0.6;
+    const calcEnergy = () => {
+      let s = 0;
+      for (let i = 0; i < active.length - 1; i++) s += edgeCost(active[i], active[i + 1]);
+      return s;
+    };
+    const eVisBefore = calcEnergy();
+
+    if (useVisual && active.length >= 3) {
+      const maxWin = Math.min(10, active.length - 1);
+      for (let pass = 0; pass < 3; pass++) {
+        let improved = false;
+        for (let i = 0; i < active.length - 1; i++) {
+          for (let j = i + 1; j <= Math.min(active.length - 1, i + maxWin); j++) {
+            const A = active[i], B = active[j];
+            if ((A.psych.isMilestone && A.psych.precision === "exact") ||
+                (B.psych.isMilestone && B.psych.precision === "exact")) continue;
+            if (Math.abs(A.computed.tMean - slotTargetTime[j]) > overlapZ * A.computed.tSigma) continue;
+            if (Math.abs(B.computed.tMean - slotTargetTime[i]) > overlapZ * B.computed.tSigma) continue;
+
+            let violates = mustPrecede.has(A.id + "->" + B.id);
+            for (let k = i + 1; !violates && k < j; k++) {
+              if (mustPrecede.has(A.id + "->" + active[k].id) || mustPrecede.has(active[k].id + "->" + B.id)) violates = true;
+            }
+            if (violates) continue;
+
+            let before = 0, after = 0;
+            const prevA = i > 0 ? active[i - 1] : null, nextA = active[i + 1];
+            const prevB = active[j - 1], nextB = j < active.length - 1 ? active[j + 1] : null;
+            if (j === i + 1) {
+              if (prevA) { before += edgeCost(prevA, A); after += edgeCost(prevA, B); }
+              before += edgeCost(A, B); after += edgeCost(B, A);
+              if (nextB) { before += edgeCost(B, nextB); after += edgeCost(A, nextB); }
+            } else {
+              if (prevA) { before += edgeCost(prevA, A); after += edgeCost(prevA, B); }
+              before += edgeCost(A, nextA) + edgeCost(prevB, B);
+              after += edgeCost(B, nextA) + edgeCost(prevB, A);
+              if (nextB) { before += edgeCost(B, nextB); after += edgeCost(A, nextB); }
+            }
+            const tPenBefore = Math.pow((A.computed.tMean - slotTargetTime[i]) / Math.max(0.2, A.computed.tSigma), 2) +
+                               Math.pow((B.computed.tMean - slotTargetTime[j]) / Math.max(0.2, B.computed.tSigma), 2);
+            const tPenAfter = Math.pow((B.computed.tMean - slotTargetTime[i]) / Math.max(0.2, B.computed.tSigma), 2) +
+                              Math.pow((A.computed.tMean - slotTargetTime[j]) / Math.max(0.2, A.computed.tSigma), 2);
+            if ((after - before) + 0.08 * (tPenAfter - tPenBefore) < -0.002) {
+              active[i] = B; active[j] = A; swapsAccepted++; improved = true;
+            }
+          }
+        }
+        if (!improved) break;
+      }
+    }
+
+    const eVisAfter = calcEnergy();
+    const rankMap = new Map();
+    active.forEach((p, idx) => { p.computed.orderRank = idx + 1; rankMap.set(p.id, idx); });
+    let pairsSatisfied = 0;
+    for (const pw of state.pairwise) {
+      const laterId = pw.aId === pw.earlierId ? pw.bId : pw.aId;
+      const rE = rankMap.get(pw.earlierId), rL = rankMap.get(laterId);
+      if (rE != null && rL != null && rE < rL) pairsSatisfied++;
+    }
+
+    state.sortedIds = active.map((p) => p.id);
+    state.diagnostics = {
+      totalSorted: active.length,
+      inferredBirthYear: birthYear,
+      birthSource,
+      teleAdjustedCount,
+      pairwiseTotal: validPairs.length,
+      pairsSatisfied,
+      swapsAccepted,
+      visualJumpBefore: Math.round(eVisBefore * 100) / 100,
+      visualJumpAfter: Math.round(eVisAfter * 100) / 100
+    };
+    markDirty(false);
+    return active;
+  }
+
+  async function drawThumbOnCanvas(photo, canvasId) {
+    const canvas = $(canvasId);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ddd";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const { blob } = await getPhotoBlob(photo);
+    if (blob) {
+      try {
+        const bmp = await createImageBitmap(blob);
+        const c = photo.crop;
+        ctx.drawImage(bmp, c.x * bmp.width, c.y * bmp.height, c.w * bmp.width, c.h * bmp.height, 0, 0, canvas.width, canvas.height);
+        bmp.close();
+        return;
+      } catch (e) {}
+    }
+  }
+
+  function getNextAmbiguousPair() {
+    const active = state.photos.filter((p) => p.status !== "excluded");
+    if (active.length < 2) return { pair: null, totalAmbiguous: 0 };
+    runChronologicalBiologicalSorter();
+    const ordered = state.sortedIds.map((id) => state.photos.find((p) => p.id === id)).filter(Boolean);
+    const votedSet = new Set();
+    for (const pw of state.pairwise) {
+      votedSet.add(pw.aId < pw.bId ? pw.aId + "|" + pw.bId : pw.bId + "|" + pw.aId);
+    }
+    const candidates = [];
+    for (let i = 0; i < ordered.length - 1; i++) {
+      for (let j = i + 1; j <= Math.min(ordered.length - 1, i + 4); j++) {
+        const A = ordered[i], B = ordered[j];
+        const k = A.id < B.id ? A.id + "|" + B.id : B.id + "|" + A.id;
+        if (votedSet.has(k)) continue;
+        if (A.psych.isMilestone && A.psych.precision === "exact" && B.psych.isMilestone && B.psych.precision === "exact") continue;
+        const dt = Math.abs((B.computed.tMean || 0) - (A.computed.tMean || 0));
+        const sigComb = Math.sqrt(Math.pow(A.computed.tSigma || 2, 2) + Math.pow(B.computed.tSigma || 2, 2));
+        const overlapProb = normalCdf(-dt / Math.max(0.05, sigComb));
+        if (overlapProb > 0.14) candidates.push({ A, B, score: overlapProb * Math.min(A.computed.tSigma || 2, B.computed.tSigma || 2) });
+      }
+    }
+    candidates.sort((x, y) => y.score - x.score);
+    return { pair: candidates.length ? [candidates[0].A, candidates[0].B] : null, totalAmbiguous: candidates.length };
+  }
+
+  async function renderPairwiseUI() {
+    $("lblPairCount").textContent = state.pairwise.length;
+    const { pair, totalAmbiguous } = getNextAmbiguousPair();
+    $("lblAmbigCount").textContent = totalAmbiguous;
+    if (!pair) { activePair = null; $("pairStageBox").hidden = true; $("pairDoneMsg").hidden = false; return; }
+    $("pairStageBox").hidden = false; $("pairDoneMsg").hidden = true;
+    const [A, B] = pair;
+    activePair = { aId: A.id, bId: B.id };
+    $("pairAId").textContent = A.id; $("pairBId").textContent = B.id;
+    $("pairAInfo").textContent = `Year: ${A.psych.year ?? "?"} | Age: ${A.psych.age ?? "?"} | Period: ${STAGE_DEFS[A.psych.stage]?.label || "?"}`;
+    $("pairBInfo").textContent = `Year: ${B.psych.year ?? "?"} | Age: ${B.psych.age ?? "?"} | Period: ${STAGE_DEFS[B.psych.stage]?.label || "?"}`;
+    await drawThumbOnCanvas(A, "pairACanvas");
+    await drawThumbOnCanvas(B, "pairBCanvas");
+  }
+
+  function submitPairVote(choice) {
+    if (!activePair) return;
+    state.pairwise.push({
+      aId: activePair.aId, bId: activePair.bId,
+      earlierId: choice === "A" ? activePair.aId : choice === "B" ? activePair.bId : "__SKIP__",
+      ts: Date.now()
+    });
+    markDirty(true);
+    renderPairwiseUI();
+  }
+
+  function drawSortedTableOnly(ordered) {
+    let html = '<table border="1" cellpadding="4" cellspacing="0" width="100%">';
+    html += "<tr><th>Rank</th><th>Region</th><th>Identifier</th><th>Posterior Year (±σ)</th><th>Elicited Responses</th><th>Adjustment</th></tr>";
+    ordered.forEach((p, idx) => {
+      const thumbImg = p.thumbDataUrl ? `<img src="${p.thumbDataUrl}" width="52" height="52">` : "(cached)";
+      const tVal = p.computed.tMean != null ? p.computed.tMean.toFixed(2) : "?";
+      const sVal = p.computed.tSigma != null ? p.computed.tSigma.toFixed(2) : "?";
+      const stLabel = STAGE_DEFS[p.psych.stage]?.label || "?";
+      html += `<tr>
+        <td align="center"><b>${idx + 1}</b></td>
+        <td align="center">${thumbImg}</td>
+        <td><code>${p.id}</code><br><small>${escapeHtml(p.filename)}</small></td>
+        <td><b>${tVal}</b> (±${sVal} yr)</td>
+        <td>
+          Period: ${stLabel}<br>
+          Year: ${p.psych.year ?? "-"} (${p.psych.precision}) | Cyclic: ${p.psych.seasonOrMonth}<br>
+          Age: ${p.psych.age ?? "-"} | Maturation: ${p.psych.bioMaturity}/100
+          ${p.psych.isMilestone ? " | <b>[landmark]</b>" : ""}
+          ${p.psych.note ? " | <i>" + escapeHtml(p.psych.note) + "</i>" : ""}
+        </td>
+        <td align="center">
+          <button type="button" data-move-up="${idx}">Up</button>
+          <button type="button" data-move-dn="${idx}">Down</button>
+          <button type="button" data-edit-id="${p.id}">Edit</button>
+        </td>
+      </tr>`;
+    });
+    html += "</table>";
+    const wrap = $("sortedTableWrap");
+    wrap.innerHTML = html;
+    wrap.querySelectorAll("button[data-move-up]").forEach((b) => { b.onclick = () => manualReorder(Number(b.getAttribute("data-move-up")), -1); });
+    wrap.querySelectorAll("button[data-move-dn]").forEach((b) => { b.onclick = () => manualReorder(Number(b.getAttribute("data-move-dn")), +1); });
+    wrap.querySelectorAll("button[data-edit-id]").forEach((b) => {
+      b.onclick = () => {
+        const idx = state.photos.findIndex((x) => x.id === b.getAttribute("data-edit-id"));
+        if (idx >= 0) { state.currentSlideIdx = idx; switchStep(2); }
+      };
+    });
+  }
+
+  function manualReorder(rankIdx, delta) {
+    const newIdx = rankIdx + delta;
+    if (newIdx < 0 || newIdx >= state.sortedIds.length) return;
+    const arr = state.sortedIds.slice();
+    [arr[rankIdx], arr[newIdx]] = [arr[newIdx], arr[rankIdx]];
+    state.sortedIds = arr;
+    markDirty(true);
+    const ordered = state.sortedIds.map((id) => state.photos.find((p) => p.id === id)).filter(Boolean);
+    ordered.forEach((p, idx) => { p.computed.orderRank = idx + 1; });
+    drawSortedTableOnly(ordered);
+  }
+
+  function renderStep4Results() {
+    const ordered = runChronologicalBiologicalSorter();
+    const d = state.diagnostics || {};
+    $("diagOutput").textContent =
+      `Included records          : ${d.totalSorted || 0}\n` +
+      `Birth year parameter (B)  : ${d.inferredBirthYear ?? "N/A"} (${d.birthSource || "-"})\n` +
+      `Telescoping adjustments   : ${d.teleAdjustedCount || 0} non-landmark remote estimates\n` +
+      `Pairwise constraints      : ${d.pairsSatisfied || 0} / ${d.pairwiseTotal || 0} satisfied\n` +
+      `Bounded 2-opt refinements : ${d.swapsAccepted || 0} local swaps accepted\n` +
+      `Adjacent disparity score  : ${d.visualJumpBefore ?? "-"} -> ${d.visualJumpAfter ?? "-"}`;
+    $("sortedCountLbl").textContent = ordered.length;
+    if (!ordered.length) { $("sortedTableWrap").innerHTML = "<p><i>No included records.</i></p>"; return; }
+    drawSortedTableOnly(ordered);
+    flipCursor = 0;
+    if (ordered.length > 0) drawFlipbookFrame(ordered[0], 0, ordered.length);
+  }
+
+  async function drawFlipbookFrame(photo, idx, total) {
+    await drawThumbOnCanvas(photo, "flipbookCanvas");
+    const tVal = photo.computed.tMean != null ? Math.round(photo.computed.tMean) : "?";
+    $("flipStatus").textContent = `${idx + 1} / ${total} | ${photo.id} (~${tVal})`;
+  }
+
+  function logRender(msg) {
+    const el = $("renderLog");
+    el.value += msg + "\n";
+    el.scrollTop = el.scrollHeight;
+  }
+
+  async function drawOrderedPhotoToOffscreen(photo, canvas, ctx, width, height, balanceLuma, overlayMode) {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, width, height);
+
+    const { blob } = await getPhotoBlob(photo);
+    if (!blob) return false;
+
+    const bmp = await createImageBitmap(blob);
+    let srcCanvas = bmp, srcW = bmp.width, srcH = bmp.height;
+    const rot = ((photo.rotation || 0) % 360 + 360) % 360;
+    if (rot !== 0) {
+      const rc = document.createElement("canvas");
+      rc.width = (rot === 90 || rot === 270) ? bmp.height : bmp.width;
+      rc.height = (rot === 90 || rot === 270) ? bmp.width : bmp.height;
+      const rctx = rc.getContext("2d");
+      rctx.translate(rc.width / 2, rc.height / 2);
+      rctx.rotate((rot * Math.PI) / 180);
+      rctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+      srcCanvas = rc; srcW = rc.width; srcH = rc.height;
+      bmp.close();
+    }
+
+    const c = photo.crop;
+    const sx = Math.max(0, c.x * srcW), sy = Math.max(0, c.y * srcH);
+    const sw = Math.max(1, c.w * srcW), sh = Math.max(1, c.h * srcH);
+
+    if (balanceLuma && photo.lumaMean && photo.lumaMean > 10) {
+      const pct = Math.round(Math.max(65, Math.min(145, (132 / photo.lumaMean) * 100)));
+      ctx.filter = `brightness(${pct}%)`;
+    } else {
+      ctx.filter = "none";
+    }
+
+    const scale = Math.max(width / sw, height / sh);
+    const dw = sw * scale, dh = sh * scale;
+    ctx.drawImage(srcCanvas, sx, sy, sw, sh, (width - dw) / 2, (height - dh) / 2, dw, dh);
+    ctx.filter = "none";
+    if (srcCanvas.close) srcCanvas.close();
+
+    if (overlayMode !== "none") {
+      const yr = photo.computed.tMean != null ? Math.round(photo.computed.tMean) : "?";
+      let text = "~" + yr;
+      if (overlayMode === "year_age" && photo.psych.age != null) text += ` (Age ~${photo.psych.age})`;
+      const fontSize = Math.max(18, Math.round(height * 0.04));
+      ctx.font = `bold ${fontSize}px monospace`;
+      const tw = ctx.measureText(text).width;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+      ctx.fillRect(14, height - fontSize - 24, tw + 20, fontSize + 14);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(text, 24, height - 18);
+    }
+    return true;
+  }
+
+  async function canvasToJpegBytes(canvas, quality) {
+    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", quality || 0.90));
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  /*
+   * RIFF AVI 1.0 MJPEG container muxer.
+   * Uses dwScale=1000 with dwRate=round(fps*1000) to support arbitrary fractional
+   * frame rates without duplicating compressed JPEG payloads. Chunk offsets in idx1
+   * are measured relative to the start of the 'movi' FourCC per RIFF/AVI specification.
+   */
+  function buildMjpegAviBlob(jpegFrames, width, height, fps) {
+    const totalFrames = jpegFrames.length;
+    let maxFrameSize = 1;
+    let moviPayloadSize = 4;
+    for (const f of jpegFrames) {
+      if (f.length > maxFrameSize) maxFrameSize = f.length;
+      moviPayloadSize += 8 + f.length + (f.length & 1);
+    }
+
+    const hdrlChunkTotal = 200;
+    const moviChunkTotal = 8 + moviPayloadSize;
+    const idx1ChunkTotal = 8 + totalFrames * 16;
+    const totalBytes = 12 + hdrlChunkTotal + moviChunkTotal + idx1ChunkTotal;
+
+    const out = new Uint8Array(totalBytes);
+    const dv = new DataView(out.buffer);
+    let pos = 0;
+
+    const write4CC = (s) => {
+      for (let i = 0; i < 4; i++) out[pos++] = s.charCodeAt(i);
+    };
+    const writeU32 = (v) => { dv.setUint32(pos, v >>> 0, true); pos += 4; };
+    const writeI32 = (v) => { dv.setInt32(pos, v | 0, true); pos += 4; };
+    const writeU16 = (v) => { dv.setUint16(pos, v & 0xFFFF, true); pos += 2; };
+
+    write4CC("RIFF");
+    writeU32(totalBytes - 8);
+    write4CC("AVI ");
+
+    write4CC("LIST");
+    writeU32(192);
+    write4CC("hdrl");
+
+    write4CC("avih");
+    writeU32(56);
+    writeU32(Math.round(1000000 / fps));
+    writeU32(Math.round(maxFrameSize * fps));
+    writeU32(0);
+    writeU32(0x10);
+    writeU32(totalFrames);
+    writeU32(0);
+    writeU32(1);
+    writeU32(maxFrameSize);
+    writeU32(width);
+    writeU32(height);
+    writeU32(0); writeU32(0); writeU32(0); writeU32(0);
+
+    write4CC("LIST");
+    writeU32(116);
+    write4CC("strl");
+
+    write4CC("strh");
+    writeU32(56);
+    write4CC("vids");
+    write4CC("MJPG");
+    writeU32(0);
+    writeU16(0); writeU16(0);
+    writeU32(0);
+    writeU32(1000);
+    writeU32(Math.max(1, Math.round(fps * 1000)));
+    writeU32(0);
+    writeU32(totalFrames);
+    writeU32(maxFrameSize);
+    writeU32(0xFFFFFFFF);
+    writeU32(0);
+    writeU16(0); writeU16(0); writeU16(width); writeU16(height);
+
+    write4CC("strf");
+    writeU32(40);
+    writeU32(40);
+    writeI32(width);
+    writeI32(height);
+    writeU16(1);
+    writeU16(24);
+    write4CC("MJPG");
+    writeU32(width * height * 3);
+    writeI32(0); writeI32(0); writeU32(0); writeU32(0);
+
+    write4CC("LIST");
+    writeU32(moviPayloadSize);
+    write4CC("movi");
+
+    const idxEntries = [];
+    let relOffset = 4;
+    for (const frameBytes of jpegFrames) {
+      idxEntries.push({ off: relOffset, len: frameBytes.length });
+      write4CC("00dc");
+      writeU32(frameBytes.length);
+      out.set(frameBytes, pos);
+      pos += frameBytes.length;
+      if (frameBytes.length & 1) out[pos++] = 0;
+      relOffset += 8 + frameBytes.length + (frameBytes.length & 1);
+    }
+
+    write4CC("idx1");
+    writeU32(totalFrames * 16);
+    for (const ent of idxEntries) {
+      write4CC("00dc");
+      writeU32(0x10);
+      writeU32(ent.off);
+      writeU32(ent.len);
+    }
+
+    return new Blob([out], { type: "video/avi" });
+  }
+
+  async function renderOfflineAvi() {
+    if (!state.sortedIds.length) runChronologicalBiologicalSorter();
+    const ordered = state.sortedIds.map((id) => state.photos.find((p) => p.id === id)).filter(Boolean);
+    if (!ordered.length) return alert("No records available for encoding.");
+
+    const [w, h] = $("vidResolution").value.split("x").map(Number);
+    const secPerPhoto = Math.max(0.05, Number($("vidSecPerPhoto").value) || 0.3);
+    const transMode = $("vidTransition").value;
+    const fadeSteps = transMode === "fade4" ? 4 : transMode === "fade2" ? 2 : 0;
+    const balanceLuma = $("vidLumaBalance").checked;
+    const overlayMode = $("vidOverlay").value;
+
+    const frameCanvas = document.createElement("canvas"); frameCanvas.width = w; frameCanvas.height = h;
+    const fCtx = frameCanvas.getContext("2d");
+    const prevCanvas = document.createElement("canvas"); prevCanvas.width = w; prevCanvas.height = h;
+    const pCtx = prevCanvas.getContext("2d");
+    const blendCanvas = document.createElement("canvas"); blendCanvas.width = w; blendCanvas.height = h;
+    const bCtx = blendCanvas.getContext("2d");
+
+    const subFramesPerPhoto = 1 + fadeSteps;
+    const fps = subFramesPerPhoto / secPerPhoto;
+    const jpegFrames = [];
+    let hasPrev = false;
+
+    $("renderLog").value = "Initializing RIFF MJPEG AVI muxer...\n";
+    $("videoResultWrap").hidden = true;
+
+    for (let i = 0; i < ordered.length; i++) {
+      const ok = await drawOrderedPhotoToOffscreen(ordered[i], frameCanvas, fCtx, w, h, balanceLuma, overlayMode);
+      if (!ok) { logRender("Skipped missing record: " + ordered[i].id); continue; }
+
+      if (hasPrev && fadeSteps > 0) {
+        for (let s = 1; s <= fadeSteps; s++) {
+          bCtx.globalAlpha = 1.0; bCtx.drawImage(prevCanvas, 0, 0);
+          bCtx.globalAlpha = s / (fadeSteps + 1); bCtx.drawImage(frameCanvas, 0, 0);
+          bCtx.globalAlpha = 1.0;
+          jpegFrames.push(await canvasToJpegBytes(blendCanvas, 0.88));
+        }
+      }
+      jpegFrames.push(await canvasToJpegBytes(frameCanvas, 0.90));
+      pCtx.drawImage(frameCanvas, 0, 0);
+      hasPrev = true;
+
+      $("renderProgress").value = Math.round(((i + 1) / ordered.length) * 90);
+      $("renderStatus").textContent = `Rasterized frame ${i + 1}/${ordered.length}`;
+      if (i % 10 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+
+    if (!jpegFrames.length) { $("renderStatus").textContent = "No decodable frames."; return; }
+    const aviBlob = buildMjpegAviBlob(jpegFrames, w, h, fps);
+    const url = URL.createObjectURL(aviBlob);
+
+    $("outputVideo").src = url;
+    $("downloadVideoLink").href = url;
+    $("downloadVideoLink").download = "chronological_timelapse.avi";
+    $("videoResultWrap").hidden = false;
+    $("aviPlaybackNote").hidden = false;
+    $("renderProgress").value = 100;
+    $("renderStatus").textContent = `Completed (${(aviBlob.size / (1024 * 1024)).toFixed(2)} MB, ${jpegFrames.length} frames at ${fps.toFixed(2)} fps).`;
+    logRender(`Wrote RIFF MJPEG AVI (${jpegFrames.length} frames, ${w}x${h}, ${(aviBlob.size / (1024 * 1024)).toFixed(2)} MB).`);
+  }
+
+  async function renderNativeCanvasFallback() {
+    if (!state.sortedIds.length) runChronologicalBiologicalSorter();
+    const ordered = state.sortedIds.map((id) => state.photos.find((p) => p.id === id)).filter(Boolean);
+    if (!ordered.length) return alert("No records available for encoding.");
+
+    const [w, h] = $("vidResolution").value.split("x").map(Number);
+    const secPerPhoto = Math.max(0.08, Number($("vidSecPerPhoto").value) || 0.3);
+    const balanceLuma = $("vidLumaBalance").checked;
+    const overlayMode = $("vidOverlay").value;
+
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = c.getContext("2d");
+    const stream = c.captureStream(30);
+    const mime = ["video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 4000000 } : undefined);
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+    $("renderLog").value = "Starting MediaRecorder stream (" + (mime || "browser default") + ")...\n";
+    $("videoResultWrap").hidden = true;
+    $("aviPlaybackNote").hidden = true;
+    recorder.start(250);
+
+    for (let i = 0; i < ordered.length; i++) {
+      await drawOrderedPhotoToOffscreen(ordered[i], c, ctx, w, h, balanceLuma, overlayMode);
+      $("renderProgress").value = Math.round(((i + 1) / ordered.length) * 100);
+      $("renderStatus").textContent = `Capturing frame ${i + 1}/${ordered.length}`;
+      await new Promise((r) => setTimeout(r, secPerPhoto * 1000));
+    }
+
+    const stopped = new Promise((res) => { recorder.onstop = res; });
+    recorder.stop();
+    await stopped;
+
+    const outMime = mime || "video/webm";
+    const ext = outMime.includes("mp4") ? "mp4" : "webm";
+    const blob = new Blob(chunks, { type: outMime });
+    const url = URL.createObjectURL(blob);
+    $("outputVideo").src = url;
+    $("downloadVideoLink").href = url;
+    $("downloadVideoLink").download = "chronological_timelapse." + ext;
+    $("videoResultWrap").hidden = false;
+    $("renderStatus").textContent = `Stream finalized (${ext.toUpperCase()}, ${(blob.size / (1024 * 1024)).toFixed(2)} MB).`;
+  }
+
+  let ffmpegInstance = null;
+  async function fetchBlobUrlWithFallback(urls, mime) {
+    let lastErr = null;
+    for (const url of urls) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        return URL.createObjectURL(new Blob([await resp.arrayBuffer()], { type: mime }));
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error("Resource fetch failed");
+  }
+
+  /*
+   * Single-threaded UMD ffmpeg.wasm initialization without SharedArrayBuffer/COOP.
+   * Overrides window.Worker transiently during load() so the UMD worker chunk runs
+   * as a classic worker rather than a module worker, permitting importScripts(coreURL).
+   */
+  async function loadFFmpegWasmEngine() {
+    if (ffmpegInstance) return ffmpegInstance;
+    logRender("Fetching @ffmpeg/ffmpeg UMD single-threaded runtime...");
+    if (!window.FFmpegWASM) {
+      let code = null;
+      for (const u of [
+        "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js",
+        "https://unpkg.com/@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js"
+      ]) {
+        try { const r = await fetch(u); if (r.ok) { code = await r.text(); break; } } catch (e) {}
+      }
+      if (!code) throw new Error("Failed to fetch @ffmpeg/ffmpeg UMD bundle.");
+      (0, eval)(code);
+    }
+
+    const classWorkerURL = await fetchBlobUrlWithFallback([
+      "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/814.ffmpeg.js",
+      "https://unpkg.com/@ffmpeg/ffmpeg@0.12.15/dist/umd/814.ffmpeg.js"
+    ], "text/javascript");
+    const coreURL = await fetchBlobUrlWithFallback([
+      "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js",
+      "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js"
+    ], "text/javascript");
+    const wasmURL = await fetchBlobUrlWithFallback([
+      "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm",
+      "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm"
+    ], "application/wasm");
+
+    const ffmpeg = new window.FFmpegWASM.FFmpeg();
+    ffmpeg.on("log", ({ message }) => { if (message) logRender("[ffmpeg] " + message); });
+
+    const OrigWorker = window.Worker;
+    window.Worker = function (scriptURL, opts) {
+      if (typeof scriptURL === "string" && scriptURL.startsWith("blob:") && opts && opts.type === "module") {
+        const cleanOpts = { ...opts }; delete cleanOpts.type;
+        return new OrigWorker(scriptURL, cleanOpts);
+      }
+      return new OrigWorker(scriptURL, opts);
+    };
+    try { await ffmpeg.load({ classWorkerURL, coreURL, wasmURL }); }
+    finally { window.Worker = OrigWorker; }
+    ffmpegInstance = ffmpeg;
+    return ffmpegInstance;
+  }
+
+  async function renderWithFFmpeg() {
+    if (!state.sortedIds.length) runChronologicalBiologicalSorter();
+    const ordered = state.sortedIds.map((id) => state.photos.find((p) => p.id === id)).filter(Boolean);
+    if (!ordered.length) return alert("No records available for encoding.");
+
+    await performFullStateSave(true);
+    if ($("chkPreRenderSafetyDl").checked) {
+      downloadTextFile("timelapse_builder.py", generatePythonScript(), "text/x-python");
+      downloadTextFile("timelapse_project.json", JSON.stringify(buildExportPayload(), null, 2), "application/json");
+    }
+
+    $("renderLog").value = "";
+    $("videoResultWrap").hidden = true;
+    $("aviPlaybackNote").hidden = true;
+    $("renderProgress").value = 0;
+
+    let ffmpeg;
+    try { ffmpeg = await loadFFmpegWasmEngine(); }
+    catch (err) {
+      logRender("FFmpeg.wasm initialization error: " + err.message);
+      $("renderStatus").textContent = "FFmpeg.wasm unavailable; use client-side MJPEG AVI or Python script.";
+      return;
+    }
+
+    const [w, h] = $("vidResolution").value.split("x").map(Number);
+    const secPerPhoto = Math.max(0.05, Number($("vidSecPerPhoto").value) || 0.3);
+    const transMode = $("vidTransition").value;
+    const fadeSteps = transMode === "fade4" ? 4 : transMode === "fade2" ? 2 : 0;
+    const balanceLuma = $("vidLumaBalance").checked;
+    const overlayMode = $("vidOverlay").value;
+
+    const frameCanvas = document.createElement("canvas"); frameCanvas.width = w; frameCanvas.height = h;
+    const fCtx = frameCanvas.getContext("2d");
+    const prevCanvas = document.createElement("canvas"); prevCanvas.width = w; prevCanvas.height = h;
+    const pCtx = prevCanvas.getContext("2d");
+    const blendCanvas = document.createElement("canvas"); blendCanvas.width = w; blendCanvas.height = h;
+    const bCtx = blendCanvas.getContext("2d");
+
+    const inFps = Math.max(0.2, (1 + fadeSteps) / secPerPhoto);
+    const writtenFiles = [];
+    let frameIndex = 0, hasPrev = false;
+
+    try {
+      for (let i = 0; i < ordered.length; i++) {
+        const ok = await drawOrderedPhotoToOffscreen(ordered[i], frameCanvas, fCtx, w, h, balanceLuma, overlayMode);
+        if (!ok) continue;
+        if (hasPrev && fadeSteps > 0) {
+          for (let s = 1; s <= fadeSteps; s++) {
+            bCtx.globalAlpha = 1.0; bCtx.drawImage(prevCanvas, 0, 0);
+            bCtx.globalAlpha = s / (fadeSteps + 1); bCtx.drawImage(frameCanvas, 0, 0);
+            bCtx.globalAlpha = 1.0;
+            const fn = `f_${String(frameIndex).padStart(6, "0")}.jpg`;
+            await ffmpeg.writeFile(fn, await canvasToJpegBytes(blendCanvas, 0.88));
+            writtenFiles.push(fn); frameIndex++;
+          }
+        }
+        const fn = `f_${String(frameIndex).padStart(6, "0")}.jpg`;
+        await ffmpeg.writeFile(fn, await canvasToJpegBytes(frameCanvas, 0.90));
+        writtenFiles.push(fn); frameIndex++;
+        pCtx.drawImage(frameCanvas, 0, 0); hasPrev = true;
+        $("renderProgress").value = Math.round(((i + 1) / ordered.length) * 65);
+        $("renderStatus").textContent = `Prepared frame ${i + 1}/${ordered.length}`;
+      }
+
+      const args = ["-y", "-framerate", inFps.toFixed(4), "-i", "f_%06d.jpg"];
+      const audioInput = $("vidAudioFile").files[0];
+      let audioName = null;
+      if (audioInput) {
+        audioName = "bgm" + (audioInput.name.match(/\.\w+$/)?.[0] || ".mp3");
+        await ffmpeg.writeFile(audioName, new Uint8Array(await audioInput.arrayBuffer()));
+        args.push("-i", audioName);
+      }
+      args.push("-r", "24", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p");
+      if (audioName) args.push("-c:a", "aac", "-shortest");
+      args.push("-movflags", "+faststart", "output.mp4");
+
+      $("renderStatus").textContent = "Encoding H.264 MP4...";
+      $("renderProgress").value = 75;
+      try { await ffmpeg.exec(args); } catch (e) { logRender("exec return notice: " + e.message); }
+      /* Read output.mp4 directly; @ffmpeg/core 0.12.10 can emit exit code -1 after successful muxing. */
+      const outData = await ffmpeg.readFile("output.mp4");
+      if (!outData || outData.byteLength < 1000) throw new Error("output.mp4 is missing or empty");
+
+      const videoBlob = new Blob([outData.buffer], { type: "video/mp4" });
+      const url = URL.createObjectURL(videoBlob);
+      $("outputVideo").src = url;
+      $("downloadVideoLink").href = url;
+      $("downloadVideoLink").download = "chronological_timelapse.mp4";
+      $("videoResultWrap").hidden = false;
+      $("renderProgress").value = 100;
+      $("renderStatus").textContent = `Encoding complete (${(videoBlob.size / (1024 * 1024)).toFixed(2)} MB).`;
+
+      for (const fn of writtenFiles) { try { await ffmpeg.deleteFile(fn); } catch (e) {} }
+      if (audioName) { try { await ffmpeg.deleteFile(audioName); } catch (e) {} }
+      try { await ffmpeg.deleteFile("output.mp4"); } catch (e) {}
+    } catch (err) {
+      logRender("FFmpeg error: " + err.message);
+      $("renderStatus").textContent = "Encoding failed; use client-side AVI encoder or Python script.";
+    }
+  }
+
+  async function switchStep(stepNum, opts) {
+    const isBootResume = opts && opts.isBootResume;
+    if (!isBootResume && !sections[2].hidden && state.photos[state.currentSlideIdx]) {
+      readFormIntoCurrentPhoto(null, true);
+    }
+    if (flipTimer) { clearInterval(flipTimer); flipTimer = null; }
+
+    state.activeStep = stepNum;
+    for (const k of [1, 2, 3, 4, 5]) sections[k].hidden = (k !== stepNum);
+
+    if (stepNum === 1) renderStep1Table();
+    if (stepNum === 2) await renderSlideshowItem();
+    if (stepNum === 3) await renderPairwiseUI();
+    if (stepNum === 4) renderStep4Results();
+    if (stepNum === 5) {
+      if (!state.sortedIds.length && state.photos.length > 0) runChronologicalBiologicalSorter();
+      $("pythonCodeView").value = generatePythonScript();
+      $("fileProtoNotice").hidden = (window.location.protocol !== "file:");
+    }
+    if (!isBootResume) markDirty(true);
+  }
+
+  function wireEvents() {
+    $("navStep1").onclick = () => switchStep(1);
+    $("navStep2").onclick = () => state.photos.length ? switchStep(2) : alert("Index images in Step 1 first.");
+    $("navStep3").onclick = () => state.photos.length ? switchStep(3) : alert("Index images in Step 1 first.");
+    $("navStep4").onclick = () => state.photos.length ? switchStep(4) : alert("Index images in Step 1 first.");
+    $("navStep5").onclick = () => switchStep(5);
+
+    $("btnFlushNow").onclick = async () => {
+      if (!sections[2].hidden && state.photos[state.currentSlideIdx]) readFormIntoCurrentPhoto(null, true);
+      await performFullStateSave(true);
+    };
+
+    $("btnLinkDiskPy").onclick = async () => {
+      if (!window.showSaveFilePicker) return alert("File System Access API is unsupported in this browser; use Export .py instead.");
+      try {
+        livePyHandle = await window.showSaveFilePicker({
+          suggestedName: "timelapse_builder.py",
+          types: [{ description: "Python Script", accept: { "text/x-python": [".py"] } }]
+        });
+        await idbPut(STORE_HANDLES, "livePy", livePyHandle);
+        await flushLiveDiskPy(generatePythonScript());
+      } catch (e) {}
+    };
+
+    const doDlPy = () => downloadTextFile("timelapse_builder.py", generatePythonScript(), "text/x-python");
+    const doDlJson = () => downloadTextFile("timelapse_project.json", JSON.stringify(buildExportPayload(), null, 2), "application/json");
+    $("btnDownloadPy").onclick = doDlPy; $("btnPyDl2").onclick = doDlPy;
+    $("btnDownloadJson").onclick = doDlJson; $("btnJsonDl2").onclick = doDlJson;
+    $("btnDownloadPortable").onclick = exportPortableWithImages;
+    $("btnDownloadXml").onclick = () => downloadTextFile("timelapse_project.xml", generateXmlBackup(), "application/xml");
+    $("btnPyRefresh").onclick = () => { $("pythonCodeView").value = generatePythonScript(); };
+
+    $("btnTriggerImportJson").onclick = () => $("importJsonInput").click();
+    $("importJsonInput").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        if (!Array.isArray(parsed.photos)) throw new Error("Missing photos array in JSON");
+        if (parsed.portableVaultImages) {
+          for (const [pid, obj] of Object.entries(parsed.portableVaultImages)) {
+            const bin = atob(obj.b64);
+            const u8 = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            await idbPut(STORE_MEDIA, pid, { id: pid, mime: obj.mime || "image/jpeg", bytes: u8 });
+            const ph = parsed.photos.find((x) => x.id === pid);
+            if (ph) ph.cachedInVault = true;
+          }
+          delete parsed.portableVaultImages;
+        }
+        state = Object.assign(state, parsed);
+        syncSettingsToInputs();
+        markDirty(true);
+        await performFullStateSave(true);
+        await updateVaultStatusUI();
+        switchStep(state.activeStep || 1, { isBootResume: true });
+        alert("Imported " + state.photos.length + " records.");
+      } catch (err) {
+        alert("Import error: " + err.message);
+      }
+    };
+
+    $("btnDismissBanner").onclick = () => { $("recoveryBanner").hidden = true; };
+    $("btnClearSession").onclick = async () => {
+      if (!confirm("Delete all stored records, responses, crops, and cached frames?")) return;
+      state.photos = []; state.pairwise = []; state.sortedIds = [];
+      state.inferredBirthYear = null; state.currentSlideIdx = 0; state.activeStep = 1;
+      fileMap.clear(); currentSlideBitmap = null; currentSlidePhotoId = null;
+      localStorage.removeItem("chronoface_emergency_v3");
+      await idbClearAllStores();
+      $("recoveryBanner").hidden = true;
+      await updateVaultStatusUI();
+      switchStep(1);
+    };
+
+    const dz = $("dropZone");
+    dz.addEventListener("dragover", (e) => e.preventDefault());
+    dz.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      const items = e.dataTransfer.items;
+      if (items && items.length && items[0].webkitGetAsEntry) {
+        const collected = [];
+        for (const it of items) {
+          const entry = it.webkitGetAsEntry();
+          if (entry) collected.push(...(await traverseWebkitEntry(entry, "")));
+        }
+        await ingestFileEntries(collected);
+      } else if (e.dataTransfer.files) {
+        await ingestFileEntries(Array.from(e.dataTransfer.files).map((f) => ({ file: f, relPath: f.name })));
+      }
+    });
+
+    $("fileInputFiles").onchange = async (e) => {
+      await ingestFileEntries(Array.from(e.target.files).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name })));
+    };
+    $("fileInputFolder").onchange = async (e) => {
+      await ingestFileEntries(Array.from(e.target.files).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name })));
+    };
+
+    $("btnPickPersistDir").onclick = async () => {
+      if (!window.showDirectoryPicker) return alert("showDirectoryPicker is unsupported in this browser; use directory input or drag-and-drop.");
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: "read" });
+        savedDirHandle = dirHandle;
+        await idbPut(STORE_HANDLES, "photoDir", dirHandle);
+        const collected = await collectFromDirectoryHandle(dirHandle, dirHandle.name + "/");
+        await ingestFileEntries(collected);
+      } catch (e) {}
+    };
+
+    $("btnRelinkPersistDir").onclick = async () => {
+      if (!savedDirHandle) return;
+      try {
+        const perm = await savedDirHandle.requestPermission({ mode: "read" });
+        if (perm === "granted") {
+          const collected = await collectFromDirectoryHandle(savedDirHandle, savedDirHandle.name + "/");
+          await ingestFileEntries(collected);
+          $("btnRelinkPersistDir").hidden = true;
+        }
+      } catch (e) { alert("Directory authorization failed: " + e.message); }
+    };
+
+    $("btnGenDemo").onclick = generateDemoPhotos;
+
+    $("inpBirthYear").onchange = () => { const v = $("inpBirthYear").value.trim(); state.settings.birthYear = v === "" ? null : Number(v); markDirty(true); };
+    $("inpRefYear").onchange = () => { state.settings.refYear = Number($("inpRefYear").value) || CURRENT_YEAR; markDirty(true); };
+    $("inpRootHint").onchange = () => { state.settings.rootHint = $("inpRootHint").value.trim(); markDirty(true); };
+    $("selVaultMaxPx").onchange = () => { state.settings.vaultMaxPx = Number($("selVaultMaxPx").value) || 1440; markDirty(true); };
+    $("chkExifHint").onchange = () => { state.settings.readExifHint = $("chkExifHint").checked; markDirty(true); runBackgroundVaultWorker(); };
+    $("chkAutoDlMilestone").onchange = () => { state.settings.autoDlMilestone = $("chkAutoDlMilestone").checked; markDirty(true); };
+
+    $("btnStartSlideshow").onclick = () => {
+      if (!state.photos.length) return alert("No images indexed.");
+      if (state.currentSlideIdx >= state.photos.length) state.currentSlideIdx = 0;
+      switchStep(2);
+    };
+
+    $("selCropAspect").onchange = () => {
+      state.settings.aspect = $("selCropAspect").value;
+      const p = state.photos[state.currentSlideIdx];
+      if (p) p.crop = enforceCropAspectAndBounds(p.crop, cropBoxInfo.imgW, cropBoxInfo.imgH, true);
+      markDirty(true); drawCropScreen();
+    };
+    $("chkCropGuide").onchange = () => { state.settings.showGuide = $("chkCropGuide").checked; markDirty(true); drawCropScreen(); };
+    $("btnCropCenter").onclick = () => {
+      const p = state.photos[state.currentSlideIdx]; if (!p) return;
+      p.crop = enforceCropAspectAndBounds(makeDefaultCrop(), cropBoxInfo.imgW, cropBoxInfo.imgH, true);
+      markDirty(true); drawCropScreen();
+    };
+    $("btnCropCopyPrev").onclick = () => {
+      const p = state.photos[state.currentSlideIdx]; if (!p || state.currentSlideIdx <= 0) return;
+      p.crop = enforceCropAspectAndBounds({ ...state.photos[state.currentSlideIdx - 1].crop }, cropBoxInfo.imgW, cropBoxInfo.imgH, false);
+      markDirty(true); drawCropScreen();
+    };
+    $("btnCropAutoFace").onclick = async () => {
+      const p = state.photos[state.currentSlideIdx]; if (!p || !currentSlideBitmap) return;
+      if (window.FaceDetector) {
+        try {
+          const faces = await (new window.FaceDetector({ maxDetectedFaces: 1, fastMode: true })).detect(currentSlideBitmap);
+          if (faces && faces.length > 0) {
+            const b = faces[0].boundingBox, pw = b.width * 1.9, ph = b.height * 1.9;
+            p.crop = enforceCropAspectAndBounds({
+              x: (b.x + b.width / 2) / currentSlideBitmap.width - (pw / currentSlideBitmap.width) / 2,
+              y: (b.y + b.height * 0.45) / currentSlideBitmap.height - (ph / currentSlideBitmap.height) / 2,
+              w: pw / currentSlideBitmap.width, h: ph / currentSlideBitmap.height
+            }, currentSlideBitmap.width, currentSlideBitmap.height, true);
+            markDirty(true); drawCropScreen(); return;
+          }
+        } catch (e) {}
+      }
+      p.crop = enforceCropAspectAndBounds({ x: 0.22, y: 0.08, w: 0.56, h: 0.56 }, cropBoxInfo.imgW, cropBoxInfo.imgH, true);
+      markDirty(true); drawCropScreen();
+    };
+    $("btnCropRotate").onclick = () => {
+      const p = state.photos[state.currentSlideIdx]; if (!p) return;
+      p.rotation = ((p.rotation || 0) + 90) % 360;
+      currentSlidePhotoId = null; markDirty(true); drawCropScreen();
+    };
+    $("btnCropZoomIn").onclick = () => {
+      const p = state.photos[state.currentSlideIdx]; if (!p) return;
+      const c = p.crop, nw = Math.max(0.12, c.w * 0.85), nh = Math.max(0.12, c.h * 0.85);
+      p.crop = enforceCropAspectAndBounds({ x: c.x + (c.w - nw) / 2, y: c.y + (c.h - nh) / 2, w: nw, h: nh }, cropBoxInfo.imgW, cropBoxInfo.imgH, true);
+      markDirty(true); drawCropScreen();
+    };
+    $("btnCropZoomOut").onclick = () => {
+      const p = state.photos[state.currentSlideIdx]; if (!p) return;
+      const c = p.crop, nw = Math.min(1.0, c.w * 1.18), nh = Math.min(1.0, c.h * 1.18);
+      p.crop = enforceCropAspectAndBounds({ x: c.x - (nw - c.w) / 2, y: c.y - (nh - c.h) / 2, w: nw, h: nh }, cropBoxInfo.imgW, cropBoxInfo.imgH, true);
+      markDirty(true); drawCropScreen();
+    };
+
+    for (const fid of ["qYear", "qAge", "qNote"]) {
+      $(fid).addEventListener("input", () => readFormIntoCurrentPhoto(null, true));
+    }
+    for (const sid of ["qPrecision", "qSeasonMonth", "qMilestone"]) {
+      $(sid).addEventListener("change", () => readFormIntoCurrentPhoto(null, true));
+    }
+    $("qBioMaturity").oninput = () => {
+      $("qBioMaturityVal").textContent = $("qBioMaturity").value;
+      readFormIntoCurrentPhoto(null, true);
+    };
+    $("qStage").onchange = () => {
+      const st = Number($("qStage").value);
+      const ageV = $("qAge").value.trim() === "" ? null : Number($("qAge").value);
+      const bio = suggestBioFromStageAndAge(st, ageV);
+      $("qBioMaturity").value = bio; $("qBioMaturityVal").textContent = bio;
+      readFormIntoCurrentPhoto(null, true);
+    };
+    $("btnAgeFromStage").onclick = () => {
+      const st = Number($("qStage").value);
+      const mid = STAGE_DEFS[st].midAge;
+      $("qAge").value = mid;
+      const bio = suggestBioFromStageAndAge(st, mid);
+      $("qBioMaturity").value = bio; $("qBioMaturityVal").textContent = bio;
+      readFormIntoCurrentPhoto(null, true);
+    };
+
+    $("btnSaveNextPhoto").onclick = () => {
+      readFormIntoCurrentPhoto("answered", true);
+      if (state.currentSlideIdx < state.photos.length - 1) {
+        state.currentSlideIdx++;
+        markDirty(true);
+        renderSlideshowItem();
+      } else {
+        updateSlideProgressUI();
+        alert("Reached final record in corpus.");
+      }
+    };
+    $("btnPrevPhoto").onclick = () => {
+      readFormIntoCurrentPhoto(null, true);
+      if (state.currentSlideIdx > 0) {
+        state.currentSlideIdx--;
+        markDirty(true);
+        renderSlideshowItem();
+      }
+    };
+    $("btnExcludePhoto").onclick = () => {
+      readFormIntoCurrentPhoto("excluded", true);
+      if (state.currentSlideIdx < state.photos.length - 1) {
+        state.currentSlideIdx++;
+        markDirty(true);
+        renderSlideshowItem();
+      } else {
+        updateSlideProgressUI();
+      }
+    };
+    $("btnJumpGo").onclick = () => {
+      const n = Number($("inpJumpIndex").value) - 1;
+      if (!isNaN(n) && n >= 0 && n < state.photos.length) {
+        readFormIntoCurrentPhoto(null, true);
+        state.currentSlideIdx = n;
+        markDirty(true);
+        renderSlideshowItem();
+      }
+    };
+    $("btnJumpNextUnanswered").onclick = () => {
+      readFormIntoCurrentPhoto(null, true);
+      const next = state.photos.findIndex((p, idx) => idx > state.currentSlideIdx && p.status === "pending");
+      const wrap = next >= 0 ? next : state.photos.findIndex((p) => p.status === "pending");
+      if (wrap >= 0) { state.currentSlideIdx = wrap; markDirty(true); renderSlideshowItem(); }
+      else alert("No pending records remain.");
+    };
+    $("btnFinishSlideshow").onclick = () => switchStep(3);
+
+    document.addEventListener("keydown", (e) => {
+      if (!sections[2].hidden) {
+        if (e.key === "Enter" && e.target.tagName !== "BUTTON" && e.target.id !== "inpJumpIndex") {
+          e.preventDefault(); $("btnSaveNextPhoto").click();
+        } else if (e.altKey && e.key === "ArrowLeft") {
+          e.preventDefault(); $("btnPrevPhoto").click();
+        }
+      } else if (!sections[3].hidden) {
+        if (e.key === "1") submitPairVote("A");
+        else if (e.key === "2") submitPairVote("SKIP");
+        else if (e.key === "3") submitPairVote("B");
+      }
+    });
+
+    $("btnVoteA").onclick = () => submitPairVote("A");
+    $("btnVoteB").onclick = () => submitPairVote("B");
+    $("btnVoteSkip").onclick = () => submitPairVote("SKIP");
+    $("btnResetPairs").onclick = () => { state.pairwise = []; markDirty(true); renderPairwiseUI(); };
+    $("btnProceedToSort").onclick = () => switchStep(4);
+
+    $("btnRecomputeSort").onclick = () => renderStep4Results();
+    $("btnGoStep5").onclick = () => switchStep(5);
+    $("btnFlipPlay").onclick = () => {
+      if (flipTimer) clearInterval(flipTimer);
+      const ordered = state.sortedIds.map((id) => state.photos.find((p) => p.id === id)).filter(Boolean);
+      if (!ordered.length) return;
+      flipTimer = setInterval(() => {
+        const p = ordered[flipCursor % ordered.length];
+        drawFlipbookFrame(p, flipCursor % ordered.length, ordered.length);
+        flipCursor = (flipCursor + 1) % ordered.length;
+      }, Math.max(40, Number($("flipSpeedMs").value) || 220));
+    };
+    $("btnFlipStop").onclick = () => { if (flipTimer) { clearInterval(flipTimer); flipTimer = null; } };
+
+    $("btnRenderOfflineAvi").onclick = renderOfflineAvi;
+    $("btnRenderNative").onclick = renderNativeCanvasFallback;
+    $("btnRenderFFmpeg").onclick = renderWithFFmpeg;
+
+    setupCropPointerEvents();
+  }
+
+  function syncSettingsToInputs() {
+    $("inpBirthYear").value = state.settings.birthYear != null ? state.settings.birthYear : "";
+    $("inpRefYear").value = state.settings.refYear || CURRENT_YEAR;
+    $("inpRootHint").value = state.settings.rootHint || "";
+    $("selVaultMaxPx").value = String(state.settings.vaultMaxPx || 1440);
+    $("chkExifHint").checked = !!state.settings.readExifHint;
+    $("chkAutoDlMilestone").checked = !!state.settings.autoDlMilestone;
+  }
+
+  async function init() {
+    wireEvents();
+
+    const candidates = [];
+    const fromIdb = await idbGet(STORE_META, "active");
+    if (fromIdb && Array.isArray(fromIdb.photos)) candidates.push(fromIdb);
+    const fromOpfs = await loadStateFromOPFS();
+    if (fromOpfs && Array.isArray(fromOpfs.photos)) candidates.push(fromOpfs);
+    try {
+      const rawLs = localStorage.getItem("chronoface_emergency_v3");
+      if (rawLs) {
+        const parsedLs = JSON.parse(rawLs);
+        if (parsedLs && Array.isArray(parsedLs.photos)) candidates.push(parsedLs);
+      }
+    } catch (e) {}
+
+    if (candidates.length === 0 || candidates.every((c) => c.photos.length === 0)) {
+      const legacy = await readLegacyV2Fallback();
+      if (legacy) candidates.push(legacy);
+    }
+
+    candidates.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+    const recovered = candidates[0] || null;
+
+    if (recovered && fromIdb && Array.isArray(fromIdb.photos) && recovered !== fromIdb) {
+      const idbThumbs = new Map();
+      for (const p of fromIdb.photos) {
+        if (p.thumbDataUrl) idbThumbs.set(p.id, p.thumbDataUrl);
+      }
+      for (const p of recovered.photos) {
+        if (!p.thumbDataUrl && idbThumbs.has(p.id)) {
+          p.thumbDataUrl = idbThumbs.get(p.id);
+        }
+      }
+    }
+
+    try {
+      const hDir = await idbGet(STORE_HANDLES, "photoDir");
+      if (hDir) {
+        savedDirHandle = hDir;
+        $("btnRelinkPersistDir").hidden = false;
+      }
+      const hPy = await idbGet(STORE_HANDLES, "livePy");
+      if (hPy) {
+        livePyHandle = hPy;
+        $("diskSyncText").textContent = "Previously bound: " + hPy.name + " (re-bind to resume writes)";
+      }
+    } catch (e) {}
+
+    try {
+      if (navigator.storage && navigator.storage.persisted) {
+        storagePersisted = await navigator.storage.persisted();
+      }
+    } catch (e) {}
+
+    if (recovered && recovered.photos.length > 0) {
+      state = Object.assign(state, recovered);
+      syncSettingsToInputs();
+
+      const ans = state.photos.filter((p) => p.status === "answered").length;
+      const cached = state.photos.filter((p) => p.cachedInVault).length;
+      const targetStep = state.activeStep || 2;
+
+      $("recoveryBanner").hidden = false;
+      $("recoverySummary").textContent =
+        `Step ${targetStep}, record ${(state.currentSlideIdx || 0) + 1} of ${state.photos.length} ` +
+        `(${ans} completed, ${cached}/${state.photos.length} cached locally; saved ${new Date(state.updatedAt).toLocaleString()}).`;
+
+      await switchStep(targetStep, { isBootResume: true });
+      if (state.scrollY) {
+        setTimeout(() => window.scrollTo(0, state.scrollY), 60);
+      }
+    } else {
+      syncSettingsToInputs();
+      renderStep1Table();
+    }
+
+    await updateVaultStatusUI();
+    $("backupStatusText").textContent = "Ready (IndexedDB, OPFS, and Web Storage auto-commit active)";
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
