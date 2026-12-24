@@ -10,7 +10,7 @@
 <p>
   <small>
     Client-side experimental apparatus for retrospective autobiographical dating, interactive facial region registration,
-    Bayesian temporal fusion, pairwise ordinal tie-breaking, bounded visual seriation, and local sequence rendering.
+    two-scale Bayesian temporal fusion, pairwise ordinal disambiguation, bounded visual seriation, and local sequence rendering.
     Methodology draws upon Conway &amp; Pleydell-Pearce (2000), Loftus &amp; Marburger (1983), Friedman (1993),
     Janssen, Chessa, &amp; Murre (2006), Bradley &amp; Terry (1952), and Averbuch-Elor, Cohen-Or, &amp; Kopf (2016).
   </small>
@@ -191,11 +191,11 @@
 
         <fieldset>
           <legend><b>Autobiographical Temporal Elicitation</b></legend>
-          <p><small>Provide approximate judgments even under high uncertainty; multi-scale cues are fused probabilistically and reconciled against biological progression.</small></p>
+          <p><small>Provide approximate judgments even under high uncertainty; multi-scale cues are fused across year and cyclic within-year scales and checked for biological consistency.</small></p>
 
           <table border="1" cellpadding="5" cellspacing="0" width="100%">
             <tr>
-              <td><b>1. Lifetime Period:</b><br><small>(Macro-era prior)</small></td>
+              <td><b>1. Lifetime Period:</b><br><small>(Macro-era bounds)</small></td>
               <td>
                 <select id="qStage">
                   <option value="0">0 - Infancy (approx. 0–2 yr)</option>
@@ -210,7 +210,7 @@
               </td>
             </tr>
             <tr>
-              <td><b>2. Estimated Calendar Year:</b><br><small>(Optional if unrecallable)</small></td>
+              <td><b>2. Estimated Calendar Year:</b><br><small>(4-digit YYYY; leave blank if unknown)</small></td>
               <td>
                 <input type="number" id="qYear" min="1900" max="2040" size="8" placeholder="YYYY"><br>
                 <small>Subjective precision:</small><br>
@@ -340,8 +340,8 @@
     <table border="1" cellpadding="5" cellspacing="0" width="100%">
       <tr>
         <td>
-          <label><input type="checkbox" id="optTelescope" checked> Apply linear forward-telescoping debiasing to non-landmark calendar estimates</label><br>
-          <label><input type="checkbox" id="optVisualSeriation" checked> Apply uncertainty-bounded 2-opt visual &amp; maturation continuity pass</label><br>
+          <label><input type="checkbox" id="optTelescope" checked> Apply linear forward-telescoping debiasing to uncorroborated broad calendar estimates</label><br>
+          <label><input type="checkbox" id="optVisualSeriation" checked> Apply age- and month-guarded bounded 2-opt visual continuity pass</label><br>
           Credible interval bound (z):
           <select id="optOverlapZ">
             <option value="0.75">0.75σ (conservative)</option>
@@ -495,8 +495,9 @@
   const CURRENT_YEAR = new Date().getFullYear();
 
   /*
-   * Lifetime period priors adapted from Conway & Pleydell-Pearce (2000)
-   * hierarchical autobiographical memory strata; variances grow with span width.
+   * Lifetime period strata adapted from Conway & Pleydell-Pearce (2000).
+   * Used as plausibility bounds when reconciling conflicting age/year cues,
+   * and as a fallback prior only when neither calendar year nor age is supplied.
    */
   const STAGE_DEFS = [
     { id: 0, label: "Infancy", minAge: 0, maxAge: 2, midAge: 1.0, sigmaAge: 1.0 },
@@ -554,13 +555,14 @@
   let cropBoxInfo = { ox: 0, oy: 0, dw: 1, dh: 1, imgW: 1, imgH: 1 };
   let dragState = null;
 
+  let stageManuallySetOnSlide = false;
+
   const $ = (id) => document.getElementById(id);
   const sections = { 1: $("step1"), 2: $("step2"), 3: $("step3"), 4: $("step4"), 5: $("step5") };
 
   /*
    * Dual-seed 32-bit FNV-1a digest over file header (4 KiB), trailer (4 KiB),
-   * and byte length. Matches compute_fast_sig() in the Python export so renamed
-   * files can still be matched on local storage without hashing multi-megabyte payloads.
+   * and byte length. Matches compute_fast_sig() in the Python export.
    */
   function fnv1a32(bytes, seed) {
     let h = seed >>> 0;
@@ -586,7 +588,6 @@
            fnv1a32(combined, 0x9e3779b9).toString(16).padStart(8, "0");
   }
 
-  /* Minimal TIFF/EXIF IFD0/ExifIFD parser for passive DateTimeOriginal inspection. */
   async function readExifDateSimple(file) {
     try {
       const buf = await file.slice(0, 131072).arrayBuffer();
@@ -637,10 +638,8 @@
   }
 
   /*
-   * Persistent storage layer. Store names and keys are fixed across releases to
-   * ensure continuity across browser updates or partial session interruptions.
-   * Media payloads are stored as raw Uint8Array buffers in mediaVault rather than
-   * Blob instances to avoid cross-engine structured clone inconsistencies.
+   * Persistent storage layer. Store names and keys remain fixed across versions
+   * so existing user sessions and cached mediaVault images resume intact.
    */
   const DB_NAME = "ChronoFaceVaultDB_v3";
   const STORE_META = "meta";
@@ -897,7 +896,7 @@
 
   function buildExportPayload() {
     return {
-      generator: "LongitudinalPortraitSequencer/3",
+      generator: "LongitudinalPortraitSequencer/4",
       exportedAt: new Date().toISOString(),
       activeStep: state.activeStep,
       currentSlideIdx: state.currentSlideIdx,
@@ -947,7 +946,6 @@ Example:
 
 import argparse
 import json
-import math
 import os
 import subprocess
 import sys
@@ -1636,10 +1634,9 @@ if __name__ == "__main__":
   }
 
   /*
-   * Low-dimensional photometric & structural descriptor (73 features):
-   * - 8x8 block-averaged z-normalized luminance (64 dims)
-   * - 2x2 spatial opponent chrominance (R-G, (R+G)/2 - B) (8 dims)
-   * - Central region normalized gradient magnitude (1 dim)
+   * Spatially apodized 73-dimensional photometric descriptor:
+   * radial Gaussian weighting attenuates peripheral background clutter outside
+   * the central facial region while preserving luminance invariance.
    */
   function extractFaceDescriptorAndThumb(bmp, photo) {
     if (!bmp) return;
@@ -1654,36 +1651,53 @@ if __name__ == "__main__":
     const imgData = fctx.getImageData(0, 0, 16, 16).data;
 
     const lumas = new Float32Array(256);
-    let sumL = 0;
-    for (let i = 0; i < 256; i++) {
-      const l = 0.299 * imgData[i * 4] + 0.587 * imgData[i * 4 + 1] + 0.114 * imgData[i * 4 + 2];
-      lumas[i] = l; sumL += l;
+    const spatialW = new Float32Array(256);
+    let sumLW = 0, sumW = 0;
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const i = y * 16 + x;
+        const l = 0.299 * imgData[i * 4] + 0.587 * imgData[i * 4 + 1] + 0.114 * imgData[i * 4 + 2];
+        const dx = x - 7.5, dy = y - 7.5;
+        const w = Math.exp(-(dx * dx + dy * dy) / 40.0);
+        lumas[i] = l;
+        spatialW[i] = w;
+        sumLW += l * w;
+        sumW += w;
+      }
     }
-    const meanL = sumL / 256;
+    const meanL = sumLW / Math.max(1e-6, sumW);
     let varL = 0;
-    for (let i = 0; i < 256; i++) { const d = lumas[i] - meanL; varL += d * d; }
-    const stdL = Math.max(8, Math.sqrt(varL / 256));
+    for (let i = 0; i < 256; i++) {
+      const d = lumas[i] - meanL;
+      varL += spatialW[i] * d * d;
+    }
+    const stdL = Math.max(8, Math.sqrt(varL / Math.max(1e-6, sumW)));
 
     const vec = [];
     for (let by = 0; by < 8; by++) {
       for (let bx = 0; bx < 8; bx++) {
-        let acc = 0;
+        let acc = 0, bw = 0;
         for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-          acc += (lumas[(by * 2 + dy) * 16 + (bx * 2 + dx)] - meanL) / stdL;
+          const idx = (by * 2 + dy) * 16 + (bx * 2 + dx);
+          acc += spatialW[idx] * ((lumas[idx] - meanL) / stdL);
+          bw += spatialW[idx];
         }
-        vec.push(Math.round((acc / 4) * 1000) / 1000);
+        vec.push(Math.round((acc / Math.max(1e-6, bw)) * 1000) / 1000);
       }
     }
     for (let qy = 0; qy < 2; qy++) {
       for (let qx = 0; qx < 2; qx++) {
-        let rg = 0, byVal = 0;
+        let rg = 0, byVal = 0, qw = 0;
         for (let y = qy * 8; y < qy * 8 + 8; y++) for (let x = qx * 8; x < qx * 8 + 8; x++) {
-          const p = (y * 16 + x) * 4;
-          rg += (imgData[p] - imgData[p + 1]) / 255;
-          byVal += ((imgData[p] + imgData[p + 1]) / 2 - imgData[p + 2]) / 255;
+          const idx = y * 16 + x;
+          const p = idx * 4;
+          const w = spatialW[idx];
+          rg += w * ((imgData[p] - imgData[p + 1]) / 255);
+          byVal += w * (((imgData[p] + imgData[p + 1]) / 2 - imgData[p + 2]) / 255);
+          qw += w;
         }
-        vec.push(Math.round((rg / 64) * 1000) / 1000);
-        vec.push(Math.round((byVal / 64) * 1000) / 1000);
+        vec.push(Math.round((rg / Math.max(1e-6, qw)) * 1000) / 1000);
+        vec.push(Math.round((byVal / Math.max(1e-6, qw)) * 1000) / 1000);
       }
     }
     let gradSum = 0;
@@ -1789,10 +1803,25 @@ if __name__ == "__main__":
     $("slideProgressText").textContent = `${completed} / ${total} completed (${state.photos.filter((p) => p.status === "excluded").length} excluded)`;
   }
 
+  function stageIndexForAge(ageVal) {
+    if (ageVal == null || isNaN(ageVal)) return 3;
+    for (let i = 0; i < STAGE_DEFS.length; i++) {
+      if (ageVal <= STAGE_DEFS[i].maxAge + 0.4) return i;
+    }
+    return STAGE_DEFS.length - 1;
+  }
+
+  function suggestBioFromStageAndAge(stageIdx, ageVal) {
+    const a = ageVal != null ? ageVal : STAGE_DEFS[stageIdx].midAge;
+    return Math.max(1, Math.min(100, Math.round(1 + (a / 75) * 99)));
+  }
+
   async function renderSlideshowItem() {
     if (!state.photos.length) return;
     state.currentSlideIdx = Math.max(0, Math.min(state.photos.length - 1, state.currentSlideIdx));
     const p = state.photos[state.currentSlideIdx];
+
+    stageManuallySetOnSlide = (p.status !== "pending");
 
     $("lblPhotoId").textContent = p.id;
     $("lblPhotoPos").textContent = `${state.currentSlideIdx + 1} of ${state.photos.length}`;
@@ -1856,11 +1885,6 @@ if __name__ == "__main__":
     }
   }
 
-  function suggestBioFromStageAndAge(stageIdx, ageVal) {
-    const a = ageVal != null ? ageVal : STAGE_DEFS[stageIdx].midAge;
-    return Math.max(1, Math.min(100, Math.round(1 + (a / 75) * 99)));
-  }
-
   function normalCdf(z) {
     const t = 1 / (1 + 0.2316419 * Math.abs(z));
     const d = 0.3989422804014327 * Math.exp((-z * z) / 2);
@@ -1868,14 +1892,47 @@ if __name__ == "__main__":
     return z > 0 ? 1 - p : p;
   }
 
-  function seasonFractionAndSigma(sm) {
-    if (!sm || sm === "unknown") return { frac: 0.5, extraSigma: 0.35 };
-    if (sm === "season_early") return { frac: 0.125, extraSigma: 0.16 };
-    if (sm === "season_spring") return { frac: 0.375, extraSigma: 0.16 };
-    if (sm === "season_summer") return { frac: 0.625, extraSigma: 0.16 };
-    if (sm === "season_late") return { frac: 0.875, extraSigma: 0.16 };
-    if (sm.startsWith("m")) return { frac: (Number(sm.slice(1)) - 0.5) / 12, extraSigma: 0.045 };
-    return { frac: 0.5, extraSigma: 0.35 };
+  function seasonPhaseInfo(sm) {
+    if (!sm || sm === "unknown") return { frac: 0.5, extraSigma: 0.32, specified: false, rank: null };
+    if (sm === "season_early") return { frac: 0.125, extraSigma: 0.14, specified: true, rank: 1.5 };
+    if (sm === "season_spring") return { frac: 0.375, extraSigma: 0.14, specified: true, rank: 4.5 };
+    if (sm === "season_summer") return { frac: 0.625, extraSigma: 0.14, specified: true, rank: 7.5 };
+    if (sm === "season_late") return { frac: 0.875, extraSigma: 0.14, specified: true, rank: 10.5 };
+    if (sm.startsWith("m")) {
+      const m = Number(sm.slice(1));
+      if (m >= 1 && m <= 12) {
+        return { frac: (m - 0.5) / 12, extraSigma: 0.04, specified: true, rank: m - 0.5 };
+      }
+    }
+    return { frac: 0.5, extraSigma: 0.32, specified: false, rank: null };
+  }
+
+  function stageBoundaryDist(ageVal, st) {
+    if (ageVal < st.minAge) return st.minAge - ageVal;
+    if (ageVal > st.maxAge) return ageVal - st.maxAge;
+    return 0;
+  }
+
+  function normalizeCalendarYear(rawYear, ageVal, birthYear, refYear) {
+    if (rawYear == null || isNaN(rawYear)) return { year: null, flag: null, minSig: 0 };
+    const y = Number(rawYear);
+    if (y >= 0 && y < 100) {
+      if (ageVal != null && Math.abs(y - ageVal) <= 1.5) {
+        return { year: null, flag: `Year input (${y}) matched age; resolved via Age` };
+      }
+      const yy = y <= (refYear % 100) + 2 ? 2000 + y : 1900 + y;
+      if (birthYear != null && yy < birthYear - 0.5) {
+        return { year: null, flag: `2-digit year (${y} -> ${yy}) precedes birth year` };
+      }
+      return { year: yy, flag: `Expanded 2-digit year ${y} -> ${yy}`, minSig: 2.0 };
+    }
+    if (y < 1880 || y > refYear + 1) {
+      return { year: null, flag: `Out-of-range year (${y}) excluded` };
+    }
+    if (birthYear != null && y < birthYear - 0.5) {
+      return { year: null, flag: `Year ${y} precedes birth year ${birthYear}; excluded` };
+    }
+    return { year: y, flag: null, minSig: 0 };
   }
 
   function descriptorDistance(a, b) {
@@ -1885,18 +1942,6 @@ if __name__ == "__main__":
     return Math.sqrt(sum / a.length);
   }
 
-  /*
-   * Chronological & biological joint estimator:
-   * 1) Precision-weighted median estimator for birth year B_hat across paired year/age reports.
-   * 2) Linear forward-telescoping debiasing (slope 0.045 * uncertaintyWeight past 3 yr lag)
-   *    combined with Huber-reweighted Gaussian fusion across calendar, apparent age,
-   *    and lifetime-period cues. Apparent age variance scales piecewise linearly
-   *    (0.75 + 0.03*a for age <= 18; 1.3 + 0.06*(a - 18) thereafter).
-   * 3) Damped gradient ascent maximizing log-posterior under logistic Bradley-Terry
-   *    pairwise constraints (scale beta = 0.35 yr).
-   * 4) Constrained local 2-opt swap pass bounded by z-credible intervals to reduce
-   *    photometric/maturation discontinuities without violating hard constraints.
-   */
   function runChronologicalBiologicalSorter() {
     const active = state.photos.filter((p) => p.status !== "excluded");
     if (!active.length) {
@@ -1917,10 +1962,13 @@ if __name__ == "__main__":
       const samples = [];
       for (const p of active) {
         const ps = p.psych;
-        if (ps.year != null && ps.age != null) {
-          const sy = PRECISION_SIGMAS[ps.precision] || 2.5;
-          const sa = 1.0 + 0.04 * ps.age;
-          samples.push({ val: ps.year - ps.age, w: 1 / (sy * sy + sa * sa) });
+        if (ps.year != null && ps.age != null && ps.age >= 0 && ps.age <= 115) {
+          const norm = normalizeCalendarYear(ps.year, ps.age, null, refYear);
+          if (norm.year != null) {
+            const sy = Math.max(norm.minSig || 0, PRECISION_SIGMAS[ps.precision] || 2.5);
+            const sa = 1.0 + 0.04 * ps.age;
+            samples.push({ val: norm.year - ps.age, w: 1 / (sy * sy + sa * sa) });
+          }
         }
       }
       if (samples.length > 0) {
@@ -1931,67 +1979,118 @@ if __name__ == "__main__":
           acc += s.w;
           if (acc >= halfW) { birthYear = Math.round(s.val * 100) / 100; break; }
         }
-        birthSource = `Weighted median (n=${samples.length} paired reports)`;
+        birthSource = `Weighted median (n=${samples.length} valid paired reports)`;
       } else {
         birthSource = "Unobserved (relative ordering only)";
       }
     }
     state.inferredBirthYear = birthYear;
 
-    const teleScale = { exact: 0, close: 0.3, rough: 0.7, vague: 1.0 };
+    let birthEff = birthYear;
+    if (birthYear !== null) {
+      const corrDiffs = [];
+      for (const p of active) {
+        const ps = p.psych;
+        if (ps.year != null && ps.age != null && ps.age >= 0) {
+          const norm = normalizeCalendarYear(ps.year, ps.age, birthYear, refYear);
+          if (norm.year != null && Math.abs((norm.year - ps.age) - birthYear) <= 2.5) {
+            corrDiffs.push(norm.year - ps.age);
+          }
+        }
+      }
+      if (corrDiffs.length >= 3) {
+        corrDiffs.sort((a, b) => a - b);
+        const med = corrDiffs[Math.floor(corrDiffs.length / 2)];
+        if (Math.abs(med - birthYear) <= 1.2) birthEff = med;
+      }
+    }
+
+    const teleScale = { exact: 0, close: 0, rough: 0.55, vague: 0.90 };
     let teleAdjustedCount = 0;
+    let conflictCount = 0;
 
     for (const p of active) {
       const ps = p.psych;
       const st = STAGE_DEFS[ps.stage != null ? ps.stage : 3];
-      const obs = [];
+      const ageVal = ps.age != null && !isNaN(ps.age) && ps.age >= 0 ? Number(ps.age) : null;
+      const norm = normalizeCalendarYear(ps.year, ageVal, birthYear, refYear);
+      const flags = [];
+      if (norm.flag) flags.push(norm.flag);
 
-      if (ps.year != null) {
-        let yBase = Number(ps.year);
-        if (useTelescope && !ps.isMilestone && ps.precision !== "exact") {
-          const elapsed = Math.max(0, refYear - yBase);
-          if (elapsed > 3) {
-            yBase -= 0.045 * (teleScale[ps.precision] || 0.7) * (elapsed - 3);
-            teleAdjustedCount++;
-          }
+      let calYear = norm.year;
+      let sigCal = calYear != null ? Math.max(norm.minSig || 0, PRECISION_SIGMAS[ps.precision] || 2.5) : null;
+      let yAgeCenter = (ageVal != null && birthEff != null) ? (birthEff + ageVal + 0.5) : null;
+      let sigAge = ageVal != null ? (ageVal <= 18 ? 0.75 + 0.03 * ageVal : 1.3 + 0.06 * (ageVal - 18)) : null;
+
+      if (calYear != null && yAgeCenter != null && Math.abs((calYear + 0.5) - yAgeCenter) > 3.0) {
+        const ageFromCal = calYear - birthEff;
+        const dCal = stageBoundaryDist(ageFromCal, st);
+        const dAge = stageBoundaryDist(ageVal, st);
+
+        if (Math.min(dCal, dAge) <= 1.5 && (dCal - dAge >= 2.5)) {
+          flags.push(`Calendar ${calYear} conflicts with Age ${ageVal} & ${st.label}; used ${Math.round(yAgeCenter - 0.5)}`);
+          calYear = null;
+          sigCal = null;
+          conflictCount++;
+        } else if (Math.min(dCal, dAge) <= 1.5 && (dAge - dCal >= 2.5)) {
+          flags.push(`Age ${ageVal} conflicts with Calendar ${calYear} & ${st.label}; used ${calYear}`);
+          yAgeCenter = null;
+          sigAge = null;
+          conflictCount++;
+        } else if (ps.precision !== "exact") {
+          flags.push(`Year ${calYear} vs Age ${ageVal} discrepancy`);
+          conflictCount++;
         }
-        const sm = seasonFractionAndSigma(ps.seasonOrMonth);
-        let sigY = Math.sqrt(Math.pow(PRECISION_SIGMAS[ps.precision] || 2.5, 2) + sm.extraSigma * sm.extraSigma);
-        if (ps.isMilestone && ps.precision === "exact") sigY = Math.min(sigY, 0.12);
-        obs.push({ mu: yBase + sm.frac, sig: sigY });
       }
 
-      if (ps.age != null && birthYear !== null) {
-        const ageVal = Number(ps.age);
-        const sigA = ageVal <= 18 ? 0.75 + 0.03 * ageVal : 1.3 + 0.06 * (ageVal - 18);
-        obs.push({ mu: birthYear + ageVal, sig: sigA });
+      const corroboratedByAge = (calYear != null && yAgeCenter != null && Math.abs((calYear + 0.5) - yAgeCenter) <= 1.5);
+      if (calYear != null && useTelescope && !ps.isMilestone && !corroboratedByAge && (ps.precision === "rough" || ps.precision === "vague")) {
+        const elapsed = Math.max(0, refYear - calYear);
+        if (elapsed > 3) {
+          calYear -= 0.045 * teleScale[ps.precision] * (elapsed - 3);
+          teleAdjustedCount++;
+        }
       }
 
-      if (birthYear !== null) {
-        obs.push({ mu: birthYear + st.midAge, sig: st.sigmaAge * 1.45 });
+      const yearObs = [];
+      if (calYear != null) yearObs.push({ mu: calYear + 0.5, sig: sigCal });
+      if (yAgeCenter != null) yearObs.push({ mu: yAgeCenter, sig: sigAge });
+
+      if (yearObs.length === 0) {
+        if (birthEff != null) {
+          yearObs.push({ mu: birthEff + st.midAge + 0.5, sig: st.sigmaAge });
+        } else {
+          const bio = ps.bioMaturity != null ? ps.bioMaturity : 40;
+          yearObs.push({ mu: 1900 + st.midAge * 0.7 + bio * 0.3, sig: st.sigmaAge * 2.0 });
+        }
       }
 
-      if (!obs.length) {
-        p.computed.tMean = 1900 + st.midAge * 0.7 + (ps.bioMaturity != null ? ps.bioMaturity : 40) * 0.3;
-        p.computed.tSigma = st.sigmaAge * 2.0;
+      let wSum = 0, wmSum = 0;
+      for (const o of yearObs) {
+        const w = 1 / (o.sig * o.sig);
+        wSum += w;
+        wmSum += w * o.mu;
+      }
+      const yCenter = wmSum / wSum;
+      const sigYear = 1 / Math.sqrt(Math.max(0.01, wSum));
+
+      const sm = seasonPhaseInfo(ps.seasonOrMonth);
+      let tMean;
+      if (sm.specified) {
+        const yearAnchor = sigYear < 1.2 ? Math.round(yCenter - 0.5) : (yCenter - 0.5);
+        tMean = yearAnchor + sm.frac;
       } else {
-        let weights = obs.map((o) => 1 / (o.sig * o.sig));
-        let mu = 0;
-        for (let iter = 0; iter < 3; iter++) {
-          let wSum = 0, wmSum = 0;
-          for (let k = 0; k < obs.length; k++) { wSum += weights[k]; wmSum += weights[k] * obs[k].mu; }
-          mu = wmSum / wSum;
-          if (iter < 2 && obs.length >= 2) {
-            weights = obs.map((o) => {
-              const z = Math.abs(o.mu - mu) / o.sig;
-              return (z > 1.8 ? 1.8 / z : 1.0) / (o.sig * o.sig);
-            });
-          }
-        }
-        const totalPrec = weights.reduce((a, b) => a + b, 0);
-        p.computed.tMean = mu;
-        p.computed.tSigma = 1 / Math.sqrt(Math.max(0.01, totalPrec));
+        tMean = yCenter;
       }
+
+      const tSigma = Math.sqrt(sigYear * sigYear + sm.extraSigma * sm.extraSigma);
+      p.computed.tMean = tMean;
+      p.computed.tSigma = tSigma;
+      p.computed.yearSig = sigYear;
+      p.computed.conflictNote = flags.length ? flags.join("; ") : null;
+      p.computed._phaseSpecified = sm.specified;
+      p.computed._phaseRank = sm.rank;
+      p.computed._resolvedAge = ageVal;
     }
 
     const idToIdx = new Map();
@@ -2024,7 +2123,10 @@ if __name__ == "__main__":
 
     active.sort((a, b) => {
       const dt = a.computed.tMean - b.computed.tMean;
-      return Math.abs(dt) > 1e-4 ? dt : (a.psych.bioMaturity || 40) - (b.psych.bioMaturity || 40);
+      if (Math.abs(dt) > 1e-4) return dt;
+      const ageA = a.computed._resolvedAge, ageB = b.computed._resolvedAge;
+      if (ageA != null && ageB != null && ageA !== ageB) return ageA - ageB;
+      return (a.psych.bioMaturity || 40) - (b.psych.bioMaturity || 40);
     });
 
     const slotTargetTime = active.map((p) => p.computed.tMean);
@@ -2035,9 +2137,7 @@ if __name__ == "__main__":
     }
 
     let swapsAccepted = 0;
-    const edgeCost = (L, R) =>
-      descriptorDistance(L.descriptor, R.descriptor) +
-      (Math.max(0, (L.psych.bioMaturity || 40) - (R.psych.bioMaturity || 40)) / 25) * 0.6;
+    const edgeCost = (L, R) => descriptorDistance(L.descriptor, R.descriptor);
     const calcEnergy = () => {
       let s = 0;
       for (let i = 0; i < active.length - 1; i++) s += edgeCost(active[i], active[i + 1]);
@@ -2045,15 +2145,30 @@ if __name__ == "__main__":
     };
     const eVisBefore = calcEnergy();
 
+    const canSwapItems = (A, B) => {
+      if ((A.psych.isMilestone && A.psych.precision === "exact") ||
+          (B.psych.isMilestone && B.psych.precision === "exact")) return false;
+      if (Math.abs(A.computed.tMean - B.computed.tMean) > 0.85) return false;
+      const ageA = A.computed._resolvedAge, ageB = B.computed._resolvedAge;
+      if (ageA != null && ageB != null && Math.abs(ageA - ageB) >= 2 && ageA < ageB) return false;
+      if (Math.floor(A.computed.tMean) === Math.floor(B.computed.tMean) &&
+          A.computed._phaseSpecified && B.computed._phaseSpecified &&
+          A.computed._phaseRank != null && B.computed._phaseRank != null &&
+          Math.abs(A.computed._phaseRank - B.computed._phaseRank) >= 0.8 &&
+          A.computed._phaseRank < B.computed._phaseRank) {
+        return false;
+      }
+      return true;
+    };
+
     if (useVisual && active.length >= 3) {
-      const maxWin = Math.min(10, active.length - 1);
+      const maxWin = Math.min(8, active.length - 1);
       for (let pass = 0; pass < 3; pass++) {
         let improved = false;
         for (let i = 0; i < active.length - 1; i++) {
           for (let j = i + 1; j <= Math.min(active.length - 1, i + maxWin); j++) {
             const A = active[i], B = active[j];
-            if ((A.psych.isMilestone && A.psych.precision === "exact") ||
-                (B.psych.isMilestone && B.psych.precision === "exact")) continue;
+            if (!canSwapItems(A, B)) continue;
             if (Math.abs(A.computed.tMean - slotTargetTime[j]) > overlapZ * A.computed.tSigma) continue;
             if (Math.abs(B.computed.tMean - slotTargetTime[i]) > overlapZ * B.computed.tSigma) continue;
 
@@ -2080,7 +2195,7 @@ if __name__ == "__main__":
                                Math.pow((B.computed.tMean - slotTargetTime[j]) / Math.max(0.2, B.computed.tSigma), 2);
             const tPenAfter = Math.pow((B.computed.tMean - slotTargetTime[i]) / Math.max(0.2, B.computed.tSigma), 2) +
                               Math.pow((A.computed.tMean - slotTargetTime[j]) / Math.max(0.2, A.computed.tSigma), 2);
-            if ((after - before) + 0.08 * (tPenAfter - tPenBefore) < -0.002) {
+            if ((after - before) + 0.12 * (tPenAfter - tPenBefore) < -0.005) {
               active[i] = B; active[j] = A; swapsAccepted++; improved = true;
             }
           }
@@ -2103,8 +2218,10 @@ if __name__ == "__main__":
     state.diagnostics = {
       totalSorted: active.length,
       inferredBirthYear: birthYear,
+      birthEff,
       birthSource,
       teleAdjustedCount,
+      conflictCount,
       pairwiseTotal: validPairs.length,
       pairsSatisfied,
       swapsAccepted,
@@ -2193,6 +2310,7 @@ if __name__ == "__main__":
       const tVal = p.computed.tMean != null ? p.computed.tMean.toFixed(2) : "?";
       const sVal = p.computed.tSigma != null ? p.computed.tSigma.toFixed(2) : "?";
       const stLabel = STAGE_DEFS[p.psych.stage]?.label || "?";
+      const conflictHtml = p.computed.conflictNote ? `<br><b>[Check: ${escapeHtml(p.computed.conflictNote)}]</b>` : "";
       html += `<tr>
         <td align="center"><b>${idx + 1}</b></td>
         <td align="center">${thumbImg}</td>
@@ -2204,6 +2322,7 @@ if __name__ == "__main__":
           Age: ${p.psych.age ?? "-"} | Maturation: ${p.psych.bioMaturity}/100
           ${p.psych.isMilestone ? " | <b>[landmark]</b>" : ""}
           ${p.psych.note ? " | <i>" + escapeHtml(p.psych.note) + "</i>" : ""}
+          ${conflictHtml}
         </td>
         <td align="center">
           <button type="button" data-move-up="${idx}">Up</button>
@@ -2242,8 +2361,9 @@ if __name__ == "__main__":
     const d = state.diagnostics || {};
     $("diagOutput").textContent =
       `Included records          : ${d.totalSorted || 0}\n` +
-      `Birth year parameter (B)  : ${d.inferredBirthYear ?? "N/A"} (${d.birthSource || "-"})\n` +
-      `Telescoping adjustments   : ${d.teleAdjustedCount || 0} non-landmark remote estimates\n` +
+      `Birth year parameter (B)  : ${d.inferredBirthYear ?? "N/A"} (${d.birthSource || "-"}; calibrated B_eff=${d.birthEff ?? "N/A"})\n` +
+      `Consistency conflicts     : ${d.conflictCount || 0} flagged & resolved via multi-cue consensus\n` +
+      `Telescoping adjustments   : ${d.teleAdjustedCount || 0} uncorroborated broad calendar estimates\n` +
       `Pairwise constraints      : ${d.pairsSatisfied || 0} / ${d.pairwiseTotal || 0} satisfied\n` +
       `Bounded 2-opt refinements : ${d.swapsAccepted || 0} local swaps accepted\n` +
       `Adjacent disparity score  : ${d.visualJumpBefore ?? "-"} -> ${d.visualJumpAfter ?? "-"}`;
@@ -2325,12 +2445,6 @@ if __name__ == "__main__":
     return new Uint8Array(await blob.arrayBuffer());
   }
 
-  /*
-   * RIFF AVI 1.0 MJPEG container muxer.
-   * Uses dwScale=1000 with dwRate=round(fps*1000) to support arbitrary fractional
-   * frame rates without duplicating compressed JPEG payloads. Chunk offsets in idx1
-   * are measured relative to the start of the 'movi' FourCC per RIFF/AVI specification.
-   */
   function buildMjpegAviBlob(jpegFrames, width, height, fps) {
     const totalFrames = jpegFrames.length;
     let maxFrameSize = 1;
@@ -2557,11 +2671,6 @@ if __name__ == "__main__":
     throw lastErr || new Error("Resource fetch failed");
   }
 
-  /*
-   * Single-threaded UMD ffmpeg.wasm initialization without SharedArrayBuffer/COOP.
-   * Overrides window.Worker transiently during load() so the UMD worker chunk runs
-   * as a classic worker rather than a module worker, permitting importScripts(coreURL).
-   */
   async function loadFFmpegWasmEngine() {
     if (ffmpegInstance) return ffmpegInstance;
     logRender("Fetching @ffmpeg/ffmpeg UMD single-threaded runtime...");
@@ -2686,7 +2795,6 @@ if __name__ == "__main__":
       $("renderStatus").textContent = "Encoding H.264 MP4...";
       $("renderProgress").value = 75;
       try { await ffmpeg.exec(args); } catch (e) { logRender("exec return notice: " + e.message); }
-      /* Read output.mp4 directly; @ffmpeg/core 0.12.10 can emit exit code -1 after successful muxing. */
       const outData = await ffmpeg.readFile("output.mp4");
       if (!outData || outData.byteLength < 1000) throw new Error("output.mp4 is missing or empty");
 
@@ -2921,9 +3029,35 @@ if __name__ == "__main__":
       markDirty(true); drawCropScreen();
     };
 
-    for (const fid of ["qYear", "qAge", "qNote"]) {
-      $(fid).addEventListener("input", () => readFormIntoCurrentPhoto(null, true));
-    }
+    $("qAge").addEventListener("input", () => {
+      const ageRaw = $("qAge").value.trim();
+      const ageVal = ageRaw === "" ? null : Number(ageRaw);
+      if (ageVal != null && !isNaN(ageVal) && ageVal >= 0 && !stageManuallySetOnSlide) {
+        const stIdx = stageIndexForAge(ageVal);
+        $("qStage").value = String(stIdx);
+        const bio = suggestBioFromStageAndAge(stIdx, ageVal);
+        $("qBioMaturity").value = bio;
+        $("qBioMaturityVal").textContent = bio;
+      }
+      readFormIntoCurrentPhoto(null, true);
+    });
+
+    $("qYear").addEventListener("input", () => {
+      const yRaw = $("qYear").value.trim();
+      const yVal = yRaw === "" ? null : Number(yRaw);
+      const bYr = state.settings.birthYear != null ? Number(state.settings.birthYear) : state.inferredBirthYear;
+      if (yVal != null && yVal >= 1900 && bYr != null && yVal >= bYr && !stageManuallySetOnSlide && $("qAge").value.trim() === "") {
+        const estAge = Math.max(0, yVal - bYr);
+        const stIdx = stageIndexForAge(estAge);
+        $("qStage").value = String(stIdx);
+        const bio = suggestBioFromStageAndAge(stIdx, estAge);
+        $("qBioMaturity").value = bio;
+        $("qBioMaturityVal").textContent = bio;
+      }
+      readFormIntoCurrentPhoto(null, true);
+    });
+
+    $("qNote").addEventListener("input", () => readFormIntoCurrentPhoto(null, true));
     for (const sid of ["qPrecision", "qSeasonMonth", "qMilestone"]) {
       $(sid).addEventListener("change", () => readFormIntoCurrentPhoto(null, true));
     }
@@ -2932,6 +3066,7 @@ if __name__ == "__main__":
       readFormIntoCurrentPhoto(null, true);
     };
     $("qStage").onchange = () => {
+      stageManuallySetOnSlide = true;
       const st = Number($("qStage").value);
       const ageV = $("qAge").value.trim() === "" ? null : Number($("qAge").value);
       const bio = suggestBioFromStageAndAge(st, ageV);
