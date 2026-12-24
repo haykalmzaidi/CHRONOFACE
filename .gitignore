@@ -136,3 +136,5 @@ dist
 .pnp.*
 /H-1-001
 timelapse_builder.py
+/A-1-001
+/Y-1-001
