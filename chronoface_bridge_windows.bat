@@ -646,8 +646,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline' blob: data:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://unpkg.com blob: data:; img-src 'self' blob: data:; media-src 'self' blob: data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
             self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
 
-        if path == "/api/ping":
-            return self._send_json(200, {"ok": True, "app": "chronoface_bridge", "nodeId": NODE_ID, "nodeName": NODE_NAME, "vaultDir": str(VAULT_DIR), "indexPath": str(INDEX_HTML_PATH), "hasVaultData": HAS_VAULT_DATA, "sqliteVersion": sqlite3.sqlite_version, "lanUrls": [f"http://{ip}:{BOUND_PORT}/" for ip in get_lan_ips()], "serverMs": int(time.time()*1000)}, allow_file_cors=True)
+        if path == '/chronoface-swiss.css':
+            cp = verify_child_path(BASE_DIR, BASE_DIR / 'chronoface-swiss.css')
+            if not cp.is_file(): return self._send_json(404, {'ok': False})
+            data = cp.read_bytes()
+            self.send_response(200); self._security_headers()
+            self.send_header('Content-Type', 'text/css; charset=utf-8'); self.send_header('Cache-Control', 'no-store'); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data); return
+
+        if path == '/api/ping':
+            return self._send_json(200, {'ok': True, 'app': 'chronoface_bridge', 'nodeId': NODE_ID, 'nodeName': NODE_NAME, 'vaultDir': str(VAULT_DIR), 'indexPath': str(INDEX_HTML_PATH), 'hasVaultData': HAS_VAULT_DATA, 'sqliteVersion': sqlite3.sqlite_version, 'lanUrls': [f'http://{ip}:{BOUND_PORT}/' for ip in get_lan_ips()], 'serverMs': int(time.time()*1000)}, allow_file_cors=True)
 
         if not self._is_authorized(qs): return self._send_json(403, {"ok": False, "error": "Forbidden"})
         if path.startswith("/api/proxy/"):

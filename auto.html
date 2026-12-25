@@ -1,6 +1,11 @@
+<!-- MIT License -->
+<!-- Produced using GPT 6.3 Astra -->
+<!-- Architecture by Haykal M. Zaidi -->
+<!-- Panitia Sains Komputer & Sains Sosial SMK BUKIT GAMBIR Tangkak, Johor, Malaysia -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="stylesheet" href="chronoface-swiss.css">
 <meta charset="UTF-8">
 <title>Longitudinal Portrait Sequencing &amp; Autobiographical Dating Workbench</title>
 </head>
@@ -3773,6 +3778,426 @@ if __name__ == "__main__": main()
   }
 
   init();
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  if (window.__CF_KEY_AUDIO_GUARD_v1__) return;
+  window.__CF_KEY_AUDIO_GUARD_v1__ = true;
+
+  var STORAGE_KEY = "chronoface_key_audio_cfg_v1";
+  var cfg = { enabled: true, boost: 3.0 };
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved && typeof saved === "object") {
+      if (typeof saved.enabled === "boolean") cfg.enabled = saved.enabled;
+      if (Number.isFinite(Number(saved.boost))) cfg.boost = Math.max(1, Math.min(8, Number(saved.boost)));
+    }
+  } catch (e) {}
+
+  function saveCfg() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+  }
+
+  var audioCtx = null;
+  var busGain = null, presenceEq = null, compressor = null, softLimiter = null;
+  var monitorStream = null, monitorSource = null, monitorAnalyser = null, monitorMode = "off";
+  var monitorTimer = null, liveAdaptiveMult = 1.0, liveBandShift = 1.0;
+  var uiRefs = {};
+
+  function makeTanhCurve(drive) {
+    var n = 2048, curve = new Float32Array(n), norm = Math.tanh(drive);
+    for (var i = 0; i < n; i++) {
+      var x = (i * 2) / (n - 1) - 1;
+      curve[i] = 0.98 * (Math.tanh(x * drive) / norm);
+    }
+    return curve;
+  }
+
+  function ensureAudioGraph() {
+    if (audioCtx) return audioCtx;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      audioCtx = new AC({ latencyHint: "interactive" });
+    } catch (e) {
+      audioCtx = new AC();
+    }
+    // Signal chain: sources -> busGain (user boost * adaptive) -> 2.8 kHz ear-canal boost -> compressor -> tanh limiter -> speakers
+    busGain = audioCtx.createGain();
+    busGain.gain.value = 1.0;
+
+    presenceEq = audioCtx.createBiquadFilter();
+    presenceEq.type = "peaking";
+    presenceEq.frequency.value = 2800; // ISO 226 ear-canal resonance pocket (2-4 kHz)
+    presenceEq.Q.value = 1.25;
+    presenceEq.gain.value = 6.0;
+
+    compressor = audioCtx.createDynamicsCompressor();
+    compressor.threshold.value = -18;
+    compressor.knee.value = 10;
+    compressor.ratio.value = 12;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.12;
+
+    softLimiter = audioCtx.createWaveShaper();
+    softLimiter.curve = makeTanhCurve(2.4);
+    softLimiter.oversample = "2x";
+
+    busGain.connect(presenceEq);
+    presenceEq.connect(compressor);
+    compressor.connect(softLimiter);
+    softLimiter.connect(audioCtx.destination);
+    return audioCtx;
+  }
+
+  function unlockAudio() {
+    var ctx = ensureAudioGraph();
+    if (ctx && ctx.state === "suspended") {
+      try { ctx.resume().catch(function () {}); } catch (e) {}
+    }
+  }
+
+  function runWithAudio(fn) {
+    if (!cfg.enabled) return;
+    var ctx = ensureAudioGraph();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      ctx.resume().then(function () { fn(ctx); }).catch(function () {});
+    } else {
+      fn(ctx);
+    }
+  }
+
+  // ENTER = Save & Advance:
+  // 1 clean crisp rising harmonic chime (Perfect 5th: C5 -> G5 + overtones in 1-2.5 kHz)
+  // 10 ms linear onset (IEC 60601-1-8 anti-click minimum), zero roughness.
+  function playSaveChime(ctx) {
+    var t0 = ctx.currentTime + 0.005;
+    var mult = liveBandShift;
+    var gain = Math.min(8.5, cfg.boost * liveAdaptiveMult * 0.42);
+    var out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t0);
+    out.gain.linearRampToValueAtTime(gain, t0 + 0.010);
+    out.gain.setValueAtTime(gain * 0.92, t0 + 0.055);
+    out.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.125);
+    out.connect(busGain);
+
+    // Primary ascending consonant fifth
+    var osc1 = ctx.createOscillator();
+    osc1.type = "triangle";
+    osc1.frequency.setValueAtTime(523.25 * mult, t0);        // C5
+    osc1.frequency.setValueAtTime(783.99 * mult, t0 + 0.045); // G5
+    osc1.connect(out);
+
+    // Octave + fifth clarity overtone so small laptop speakers stay loud & clear
+    var osc2 = ctx.createOscillator();
+    var g2 = ctx.createGain();
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(1046.50 * mult, t0);        // C6
+    osc2.frequency.setValueAtTime(1567.98 * mult, t0 + 0.045); // G6
+    g2.gain.value = 0.55;
+    osc2.connect(g2);
+    g2.connect(out);
+
+    osc1.start(t0); osc2.start(t0);
+    osc1.stop(t0 + 0.14); osc2.stop(t0 + 0.14);
+  }
+
+  // "\" = Exclude Record:
+  // 2 rapid sharp pulses (40 ms gap) + descending dissonant tritone/minor-2nd + 70 Hz Zwicker peak roughness
+  // Bandpass 700-3600 Hz (IEC 60601-1-8 + ISO 226 clarity range for laptop speakers)
+  function playExcludePulse(ctx, start, dur, fHigh, fLow, vol) {
+    var bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1850;
+    bp.Q.value = 0.65;
+
+    // 70 Hz Amplitude Modulation (Zwicker peak roughness)
+    var amCarrier = ctx.createGain();
+    amCarrier.gain.value = 0.65;
+    var amLfo = ctx.createOscillator();
+    var amDepth = ctx.createGain();
+    amLfo.type = "sine";
+    amLfo.frequency.value = 70;
+    amDepth.gain.value = 0.35;
+    amLfo.connect(amDepth);
+    amDepth.connect(amCarrier.gain);
+
+    var env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(vol, start + 0.010);
+    env.gain.setValueAtTime(vol * 0.95, start + dur - 0.015);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+    // Sawtooth core dropping across a dissonant interval
+    var saw = ctx.createOscillator();
+    saw.type = "sawtooth";
+    saw.frequency.setValueAtTime(fHigh, start);
+    saw.frequency.linearRampToValueAtTime(fLow, start + dur);
+
+    // Dual beating pair separated by 70 Hz for unmistakable harshness/roughness
+    var sq = ctx.createOscillator();
+    var sqGain = ctx.createGain();
+    sq.type = "square";
+    sq.frequency.setValueAtTime(fHigh + 70, start);
+    sq.frequency.linearRampToValueAtTime(fLow + 70, start + dur);
+    sqGain.gain.value = 0.45;
+
+    saw.connect(bp);
+    sq.connect(sqGain);
+    sqGain.connect(bp);
+    bp.connect(amCarrier);
+    amCarrier.connect(env);
+    env.connect(busGain);
+
+    amLfo.start(start); saw.start(start); sq.start(start);
+    var stopT = start + dur + 0.015;
+    amLfo.stop(stopT); saw.stop(stopT); sq.stop(stopT);
+  }
+
+  function playExcludeAlarm(ctx) {
+    var t0 = ctx.currentTime + 0.005;
+    var mult = Math.min(1.45, liveBandShift);
+    var vol = Math.min(9.5, cfg.boost * liveAdaptiveMult * 0.50);
+    // Pulse 1: High dissonant warning hit (95 ms), 40 ms gap, Pulse 2: harder low tritone drop (125 ms)
+    playExcludePulse(ctx, t0, 0.095, 1760 * mult, 1244.5 * mult, vol);
+    playExcludePulse(ctx, t0 + 0.135, 0.125, 1318.5 * mult, 932.3 * mult, vol * 1.12);
+  }
+
+  function stopMonitor() {
+    if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
+    if (monitorSource) { try { monitorSource.disconnect(); } catch (e) {} monitorSource = null; }
+    if (monitorStream) {
+      try { monitorStream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) {}
+      monitorStream = null;
+    }
+    monitorAnalyser = null;
+    monitorMode = "off";
+    liveAdaptiveMult = 1.0;
+    liveBandShift = 1.0;
+    updateMonitorUI("Monitor: Off (manual boost only)");
+  }
+
+  function startAnalysisLoop(labelPrefix) {
+    if (!monitorAnalyser || !audioCtx) return;
+    var td = new Float32Array(monitorAnalyser.fftSize);
+    var fd = new Float32Array(monitorAnalyser.frequencyBinCount);
+    var smoothRms = 0;
+
+    monitorTimer = setInterval(function () {
+      if (!monitorAnalyser || !audioCtx) return;
+      monitorAnalyser.getFloatTimeDomainData(td);
+      monitorAnalyser.getFloatFrequencyData(fd);
+
+      var sumSq = 0;
+      for (var i = 0; i < td.length; i++) sumSq += td[i] * td[i];
+      var rms = Math.sqrt(sumSq / td.length);
+      smoothRms = smoothRms * 0.65 + rms * 0.35;
+      var db = smoothRms > 1e-6 ? (20 * Math.log10(smoothRms)) : -100;
+
+      // Adaptive boost above background music/noise (up to 4x extra pre-limiter boost)
+      // -60 dBFS (quiet) -> 1.0x | -35 dBFS -> ~2.0x | -15 dBFS (loud music) -> ~3.8x
+      var targetMult = 1.0;
+      if (db > -55) targetMult = Math.min(4.0, 1.0 + ((db + 55) / 14));
+      liveAdaptiveMult = liveAdaptiveMult * 0.7 + targetMult * 0.3;
+
+      // Critical-band spectral dodge across 500-3800 Hz (pick quietest band!)
+      var binHz = audioCtx.sampleRate / monitorAnalyser.fftSize;
+      var bands = [
+        { lo: 500, hi: 1100, shift: 1.0, name: "Base" },
+        { lo: 1100, hi: 1800, shift: 1.25, name: "+Maj3" },
+        { lo: 1800, hi: 2700, shift: 1.5, name: "+5th" },
+        { lo: 2700, hi: 3800, shift: 1.78, name: "+7th" }
+      ];
+      var bestBand = bands[0], bestEnergy = Infinity;
+      for (var b = 0; b < bands.length; b++) {
+        var i0 = Math.max(0, Math.floor(bands[b].lo / binHz));
+        var i1 = Math.min(fd.length - 1, Math.ceil(bands[b].hi / binHz));
+        var acc = 0, cnt = 0;
+        for (var k = i0; k <= i1; k++) { acc += Math.pow(10, Math.max(-120, fd[k]) / 20); cnt++; }
+        var avg = cnt ? acc / cnt : 0;
+        if (avg < bestEnergy) { bestEnergy = avg; bestBand = bands[b]; }
+      }
+      liveBandShift = bestBand.shift;
+      updateMonitorUI(labelPrefix + " | Level: " + (db > -95 ? db.toFixed(1) + " dBFS" : "Silent") + " | AutoBoost: " + liveAdaptiveMult.toFixed(2) + "x | ClearBand: " + bestBand.name);
+    }, 180);
+  }
+
+  async function startSystemAudioMonitor() {
+    stopMonitor();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      updateMonitorUI("System audio capture unavailable in this browser. Use Mic Monitor or Boost slider.");
+      return;
+    }
+    var ctx = ensureAudioGraph();
+    if (!ctx) return;
+    try {
+      if (ctx.state === "suspended") await ctx.resume();
+      var stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { max: 2 }, width: { max: 320 }, height: { max: 240 } },
+        audio: { systemAudio: "include", echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      var aTracks = stream.getAudioTracks();
+      if (!aTracks.length) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        updateMonitorUI("No audio track shared! Pick Entire Screen and check 'Share system audio' (Chrome/Edge Windows).");
+        return;
+      }
+      // Keep video track disabled (do not stop it, or Chromium may end audio track); NEVER connect to speakers!
+      stream.getVideoTracks().forEach(function (vt) { vt.enabled = false; });
+      aTracks[0].addEventListener("ended", stopMonitor);
+      monitorStream = stream;
+      monitorSource = ctx.createMediaStreamSource(stream);
+      monitorAnalyser = ctx.createAnalyser();
+      monitorAnalyser.fftSize = 2048;
+      monitorAnalyser.smoothingTimeConstant = 0.5;
+      monitorSource.connect(monitorAnalyser);
+      monitorMode = "system";
+      startAnalysisLoop("System Audio LIVE");
+    } catch (e) {
+      updateMonitorUI("System audio monitor canceled/denied: " + (e && e.message ? e.message : e));
+    }
+  }
+
+  async function startMicMonitor() {
+    stopMonitor();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      updateMonitorUI("Microphone API unavailable.");
+      return;
+    }
+    var ctx = ensureAudioGraph();
+    if (!ctx) return;
+    try {
+      if (ctx.state === "suspended") await ctx.resume();
+      var stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      stream.getAudioTracks()[0].addEventListener("ended", stopMonitor);
+      monitorStream = stream;
+      monitorSource = ctx.createMediaStreamSource(stream);
+      monitorAnalyser = ctx.createAnalyser();
+      monitorAnalyser.fftSize = 2048;
+      monitorAnalyser.smoothingTimeConstant = 0.5;
+      // Analysis ONLY — NEVER wired to audioCtx.destination (zero feedback!)
+      monitorSource.connect(monitorAnalyser);
+      monitorMode = "mic";
+      startAnalysisLoop("Mic/Room Noise LIVE");
+    } catch (e) {
+      updateMonitorUI("Mic monitor canceled/denied: " + (e && e.message ? e.message : e));
+    }
+  }
+
+  function updateMonitorUI(text) {
+    if (uiRefs.status) uiRefs.status.textContent = text;
+  }
+
+  function buildZeroCssUI() {
+    var step2 = document.getElementById("step2");
+    if (!step2 || document.getElementById("cfKeyAudioGuardBox")) return;
+
+    var fs = document.createElement("fieldset");
+    fs.id = "cfKeyAudioGuardBox";
+    var lg = document.createElement("legend");
+    var lgB = document.createElement("b");
+    lgB.textContent = "Auditory Key-Slip Guard (Enter = Rising Chime | \\ = Double Harsh Alarm)";
+    lg.appendChild(lgB);
+    fs.appendChild(lg);
+
+    var p1 = document.createElement("p");
+    var lblEn = document.createElement("label");
+    var chkEn = document.createElement("input");
+    chkEn.type = "checkbox";
+    chkEn.checked = cfg.enabled;
+    chkEn.addEventListener("change", function () { cfg.enabled = chkEn.checked; saveCfg(); unlockAudio(); });
+    lblEn.appendChild(chkEn);
+    lblEn.appendChild(document.createTextNode(" Audio Feedback ON "));
+    p1.appendChild(lblEn);
+
+    p1.appendChild(document.createTextNode(" | Boost: "));
+    var rng = document.createElement("input");
+    rng.type = "range"; rng.min = "1"; rng.max = "8"; rng.step = "0.5"; rng.value = String(cfg.boost);
+    var bVal = document.createElement("b");
+    bVal.textContent = cfg.boost.toFixed(1) + "x";
+    rng.addEventListener("input", function () { cfg.boost = Number(rng.value); bVal.textContent = cfg.boost.toFixed(1) + "x"; saveCfg(); });
+    p1.appendChild(rng);
+    p1.appendChild(document.createTextNode(" "));
+    p1.appendChild(bVal);
+
+    p1.appendChild(document.createTextNode(" | "));
+    var bTestEnter = document.createElement("button");
+    bTestEnter.type = "button"; bTestEnter.textContent = "Test [Enter] Save";
+    bTestEnter.addEventListener("click", function () { runWithAudio(playSaveChime); });
+    p1.appendChild(bTestEnter);
+
+    p1.appendChild(document.createTextNode(" "));
+    var bTestEx = document.createElement("button");
+    bTestEx.type = "button"; bTestEx.textContent = "Test [\\] Exclude";
+    bTestEx.addEventListener("click", function () { runWithAudio(playExcludeAlarm); });
+    p1.appendChild(bTestEx);
+    fs.appendChild(p1);
+
+    var p2 = document.createElement("p");
+    var bSys = document.createElement("button");
+    bSys.type = "button"; bSys.textContent = "Monitor System Audio (Chrome/Edge)";
+    bSys.addEventListener("click", startSystemAudioMonitor);
+    var bMic = document.createElement("button");
+    bMic.type = "button"; bMic.textContent = "Monitor Mic / Room Noise";
+    bMic.addEventListener("click", startMicMonitor);
+    var bStop = document.createElement("button");
+    bStop.type = "button"; bStop.textContent = "Stop Monitor";
+    bStop.addEventListener("click", stopMonitor);
+    var sm = document.createElement("small");
+    sm.textContent = " Monitor: Off (manual boost only)";
+    uiRefs.status = sm;
+
+    p2.appendChild(bSys);
+    p2.appendChild(document.createTextNode(" "));
+    p2.appendChild(bMic);
+    p2.appendChild(document.createTextNode(" "));
+    p2.appendChild(bStop);
+    p2.appendChild(document.createTextNode(" | "));
+    p2.appendChild(sm);
+    p2.appendChild(document.createElement("br"));
+    var note = document.createElement("small");
+    note.textContent = "Note: Browsers cannot read OS master speaker volume or other apps' song titles. Monitors above measure live loudness & frequency masking (analysis only, never echoed) to auto-boost and shift into a clear frequency pocket.";
+    p2.appendChild(note);
+    fs.appendChild(p2);
+
+    // Insert cleanly right after the Step 2 heading/progress bar (before the main viewport table)
+    var mainTbl = step2.querySelector("table");
+    if (mainTbl) step2.insertBefore(fs, mainTbl);
+    else step2.appendChild(fs);
+  }
+
+  function hookButtons() {
+    var btnSave = document.getElementById("btnSaveNextPhoto");
+    var btnEx = document.getElementById("btnExcludePhoto");
+    if (btnSave) {
+      btnSave.addEventListener("click", function () {
+        if (btnSave.disabled) return;
+        runWithAudio(playSaveChime);
+      }, true);
+    }
+    if (btnEx) {
+      btnEx.addEventListener("click", function () {
+        if (btnEx.disabled) return;
+        runWithAudio(playExcludeAlarm);
+      }, true);
+    }
+  }
+
+  document.addEventListener("pointerdown", unlockAudio, { once: true, capture: true });
+  document.addEventListener("keydown", unlockAudio, { once: true, capture: true });
+  window.addEventListener("pagehide", stopMonitor);
+
+  function install() {
+    buildZeroCssUI();
+    hookButtons();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", install);
+  else install();
 })();
 </script>
 </body>
