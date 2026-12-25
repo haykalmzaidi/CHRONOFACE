@@ -1,0 +1,16 @@
+{
+  "version": 4,
+  "activeProfileId": "default",
+  "profiles": [
+    {
+      "id": "default",
+      "name": "Haykal",
+      "createdAt": "2026-12-25T08:23:45.728Z",
+      "updatedAt": "2026-12-25T08:31:46.490Z",
+      "photoCount": 1350,
+      "answeredCount": 0,
+      "ownerNodeId": "node_c921fe8e0b1a",
+      "ownerNodeName": "LAPTOP-SR441P5O"
+    }
+  ]
+}
